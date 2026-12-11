@@ -4,7 +4,6 @@ import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   Camera as CameraIcon,
   FileText,
@@ -15,7 +14,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { db, queueOfflineCapture } from "@/lib/db/dexie";
+import { queueOfflineCapture } from "@/lib/db/dexie";
 import {
   MAX_UPLOAD_BYTES,
   VERCEL_RECOMMENDED_BYTES,
@@ -27,6 +26,11 @@ import {
   requestOutlineFromServer,
 } from "@/lib/ai/clientActions";
 import { useSync } from "@/components/SyncProvider";
+import { useAppData } from "@/components/AppDataProvider";
+import {
+  CreateSkeleton,
+  GeneratingCardsSkeleton,
+} from "@/components/Skeletons";
 import type {
   DensityLevel,
   OutlineSection,
@@ -38,24 +42,38 @@ function CreateInner() {
   const searchParams = useSearchParams();
   const preselectedDeckId = searchParams.get("deckId");
   const { online } = useSync();
+  const { decks, createUi, setCreateUi } = useAppData();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
-
-  const decks =
-    useLiveQuery(() => db.decks.filter((d) => !d.deletedAt).toArray(), []) ?? [];
 
   const [selectedFile, setSelectedFile] = useState<Blob | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [mimeType, setMimeType] = useState<string>("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  const [targetDeckId, setTargetDeckId] = useState<string>(preselectedDeckId || "");
-  const [newDeckTitle, setNewDeckTitle] = useState<string>("");
-  const [lens, setLens] = useState<SubjectLens>("auto");
-  const [density, setDensity] = useState<DensityLevel>("balanced");
-  const [maxCards, setMaxCards] = useState<number>(15);
-  const [keepOffline, setKeepOffline] = useState<boolean>(true);
+  const targetDeckId = preselectedDeckId || createUi.targetDeckId;
+  const newDeckTitle = createUi.newDeckTitle;
+  const lens = createUi.lens;
+  const density = createUi.density;
+  const maxCards = createUi.maxCards;
+  const keepOffline = createUi.keepOffline;
+
+  const setTargetDeckId = (val: string) =>
+    setCreateUi((prev) => ({ ...prev, targetDeckId: val }));
+  const setNewDeckTitle = (val: string) =>
+    setCreateUi((prev) => ({ ...prev, newDeckTitle: val }));
+  const setLens = (val: React.SetStateAction<SubjectLens>) =>
+    setCreateUi((prev) => ({
+      ...prev,
+      lens: typeof val === "function" ? val(prev.lens) : val,
+    }));
+  const setDensity = (val: DensityLevel) =>
+    setCreateUi((prev) => ({ ...prev, density: val }));
+  const setMaxCards = (val: number) =>
+    setCreateUi((prev) => ({ ...prev, maxCards: val }));
+  const setKeepOffline = (val: boolean) =>
+    setCreateUi((prev) => ({ ...prev, keepOffline: val }));
 
   const [outlineLoading, setOutlineLoading] = useState(false);
   const [sections, setSections] = useState<OutlineSection[] | null>(null);
@@ -69,8 +87,14 @@ function CreateInner() {
   const [offerOutboxFallback, setOfferOutboxFallback] = useState(false);
 
   useEffect(() => {
-    if (preselectedDeckId) setTargetDeckId(preselectedDeckId);
-  }, [preselectedDeckId]);
+    if (preselectedDeckId) {
+      setCreateUi((prev) =>
+        prev.targetDeckId === preselectedDeckId
+          ? prev
+          : { ...prev, targetDeckId: preselectedDeckId }
+      );
+    }
+  }, [preselectedDeckId, setCreateUi]);
 
   useEffect(() => {
     return () => {
@@ -575,19 +599,15 @@ function CreateInner() {
           </span>
         </button>
       </section>
+
+      {(generating || outlineLoading) && <GeneratingCardsSkeleton />}
     </div>
   );
 }
 
 export default function CreatePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="neu-raised rounded-3xl p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading Flippyy scanner...
-        </div>
-      }
-    >
+    <Suspense fallback={<CreateSkeleton />}>
       <CreateInner />
     </Suspense>
   );

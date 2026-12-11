@@ -1,5 +1,5 @@
-const SHELL_CACHE = "flippyy-shell-v2";
-const RUNTIME_CACHE = "flippyy-runtime-v2";
+const SHELL_CACHE = "flippyy-shell-v3";
+const RUNTIME_CACHE = "flippyy-runtime-v3";
 
 const PRECACHE_ROUTES = [
   "/",
@@ -20,6 +20,21 @@ const PRECACHE_STATIC = [
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
 ];
+
+function normalizeCleanPath(pathname) {
+  if (pathname.length > 1 && pathname.endsWith("/")) {
+    return pathname.slice(0, -1);
+  }
+  return pathname;
+}
+
+function isOAuthCallback(url) {
+  return (
+    url.searchParams.has("code") ||
+    url.searchParams.has("error") ||
+    url.searchParams.has("access_token")
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -58,54 +73,81 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // Navigation requests: network-first, fallback by pathname ignoring query string
+  // Navigation requests: network-first for OAuth callbacks, Stale-While-Revalidate otherwise
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok && !response.redirected) {
-            const copy = response.clone();
-            const cleanPath =
-              url.pathname.length > 1 && url.pathname.endsWith("/")
-                ? url.pathname.slice(0, -1)
-                : url.pathname;
-            event.waitUntil(
-              caches.open(SHELL_CACHE).then((cache) => cache.put(cleanPath, copy))
+    const cleanPath = normalizeCleanPath(url.pathname);
+
+    if (isOAuthCallback(url)) {
+      event.respondWith(
+        fetch(request)
+          .then((response) => {
+            if (response && response.ok && !response.redirected) {
+              const copy = response.clone();
+              event.waitUntil(
+                caches.open(SHELL_CACHE).then((cache) => cache.put(cleanPath, copy))
+              );
+            }
+            return response;
+          })
+          .catch(async () => {
+            const shell = await caches.open(SHELL_CACHE);
+            return (
+              (await shell.match(cleanPath)) ||
+              (await shell.match(url.pathname)) ||
+              (await shell.match("/")) ||
+              Response.error()
             );
-          }
-          return response;
-        })
-        .catch(async () => {
-          const shell = await caches.open(SHELL_CACHE);
-          const cleanPath =
-            url.pathname.length > 1 && url.pathname.endsWith("/")
-              ? url.pathname.slice(0, -1)
-              : url.pathname;
-          return (
-            (await shell.match(cleanPath)) ||
-            (await shell.match(url.pathname)) ||
-            (await shell.match("/")) ||
-            Response.error()
-          );
-        })
+          })
+      );
+      return;
+    }
+
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (shell) => {
+        const cached =
+          (await shell.match(cleanPath)) || (await shell.match(url.pathname));
+
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok && !response.redirected) {
+              const copy = response.clone();
+              event.waitUntil(shell.put(cleanPath, copy));
+            }
+            return response;
+          })
+          .catch(async () => cached || (await shell.match("/")) || Response.error());
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        return networkPromise;
+      })
     );
     return;
   }
 
-  // Next.js App Router RSC payload requests: network-first with runtime cache fallback
+  // Next.js App Router RSC payload requests: Stale-While-Revalidate for instant tab taps
   if (request.headers.get("RSC") === "1") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok && !response.redirected) {
-            const copy = response.clone();
-            event.waitUntil(
-              caches.open(RUNTIME_CACHE).then((c) => c.put(request, copy))
-            );
-          }
-          return response;
-        })
-        .catch(async () => (await caches.match(request)) || Response.error())
+      caches.open(RUNTIME_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok && !response.redirected) {
+              const copy = response.clone();
+              event.waitUntil(cache.put(request, copy));
+            }
+            return response;
+          })
+          .catch(() => cached || Response.error());
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        return networkPromise;
+      })
     );
     return;
   }

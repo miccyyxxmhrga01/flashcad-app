@@ -3,8 +3,10 @@ import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { SyncProvider } from "@/components/SyncProvider";
+import { AppDataProvider } from "@/components/AppDataProvider";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
 import { SplashOverlay } from "@/components/SplashOverlay";
+import { OnboardingFlow } from "@/components/OnboardingFlow";
 import { AppShell } from "@/components/AppShell";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -68,8 +70,11 @@ export default function RootLayout({
         <ThemeProvider>
           <SplashOverlay />
           <SyncProvider>
-            <PwaRegistrar />
-            <AppShell>{children}</AppShell>
+            <AppDataProvider>
+              <OnboardingFlow />
+              <PwaRegistrar />
+              <AppShell>{children}</AppShell>
+            </AppDataProvider>
           </SyncProvider>
         </ThemeProvider>
       </body>

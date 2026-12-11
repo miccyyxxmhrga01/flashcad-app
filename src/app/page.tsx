@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   BookOpen,
   Camera,
@@ -22,20 +21,33 @@ import { createDeck, db, softDeleteDeck } from "@/lib/db/dexie";
 import { isCardDue } from "@/lib/fsrs/scheduler";
 import { generateAndSaveToDexie } from "@/lib/ai/clientActions";
 import { useSync } from "@/components/SyncProvider";
+import { useAppData, type LibraryFilter } from "@/components/AppDataProvider";
+import { LibrarySkeleton } from "@/components/Skeletons";
 import {
   DECK_GRADIENTS,
   type DeckGradientPreset,
   type SubjectLens,
 } from "@/types/flippyy";
 
-type LibraryFilter = "all" | "due" | "stem" | "visual" | "general";
-
 export default function LibraryPage() {
   const router = useRouter();
   const { online } = useSync();
+  const {
+    hydrated,
+    decks,
+    cards,
+    outbox,
+    libraryUi,
+    setLibraryUi,
+  } = useAppData();
 
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const query = libraryUi.query;
+  const filter = libraryUi.filter;
+  const setQuery = (next: string) =>
+    setLibraryUi((prev) => ({ ...prev, query: next }));
+  const setFilter = (next: LibraryFilter) =>
+    setLibraryUi((prev) => ({ ...prev, filter: next }));
+
   const [showNewDeck, setShowNewDeck] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
@@ -46,17 +58,7 @@ export default function LibraryPage() {
   const [outboxMsg, setOutboxMsg] = useState<string | null>(null);
   const [outboxErr, setOutboxErr] = useState<string | null>(null);
 
-  const decks = useLiveQuery(
-    () => db.decks.filter((d) => !d.deletedAt).reverse().sortBy("updatedAt"),
-    []
-  );
-  const cards = useLiveQuery(
-    () => db.cards.filter((c) => !c.deletedAt).toArray(),
-    []
-  );
-  const outbox = useLiveQuery(() => db.outbox.toArray(), []) ?? [];
-
-  const isHydrating = decks === undefined || cards === undefined;
+  const isHydrating = !hydrated;
 
   const statsByDeck = useMemo(() => {
     const map = new Map<
@@ -64,7 +66,7 @@ export default function LibraryPage() {
       { total: number; due: number; drafts: number; mastered: number }
     >();
     const now = new Date();
-    for (const c of cards ?? []) {
+    for (const c of cards) {
       const cur = map.get(c.deckId) ?? {
         total: 0,
         due: 0,
@@ -97,7 +99,7 @@ export default function LibraryPage() {
 
   const filteredDecks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (decks ?? []).filter((d) => {
+    return decks.filter((d) => {
       const st = statsByDeck.get(d.id);
       if (filter === "due" && (!st || st.due === 0)) return false;
       if (filter === "stem" && d.lens !== "stem") return false;
@@ -457,25 +459,7 @@ export default function LibraryPage() {
 
       {/* Decks Grid */}
       {isHydrating ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[0, 1].map((idx) => (
-            <div key={idx} className="glass-neu rounded-3xl p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-2 flex-1">
-                  <div className="glass-skeleton h-2 w-12 rounded-full" />
-                  <div className="glass-skeleton h-5 w-2/3 rounded-lg" />
-                  <div className="glass-skeleton h-3.5 w-full rounded-lg" />
-                </div>
-                <div className="glass-skeleton h-12 w-12 rounded-full shrink-0" />
-              </div>
-              <div className="flex gap-2">
-                <div className="glass-skeleton h-6 w-16 rounded-full" />
-                <div className="glass-skeleton h-6 w-16 rounded-full" />
-              </div>
-              <div className="glass-skeleton h-10 w-full rounded-xl" />
-            </div>
-          ))}
-        </div>
+        <LibrarySkeleton />
       ) : filteredDecks.length === 0 ? (
         <div className="neu-inset rounded-[1.75rem] p-10 text-center space-y-3">
           <BookOpen className="h-9 w-9 mx-auto text-indigo-400" />

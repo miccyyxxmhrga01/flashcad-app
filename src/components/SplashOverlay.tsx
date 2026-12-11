@@ -1,14 +1,51 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 export function SplashOverlay() {
   const [visible, setVisible] = useState(true);
+  const [exitingEarly, setExitingEarly] = useState(false);
+  const [cycle, setCycle] = useState(0);
+  const finishedRef = useRef(false);
+
+  const finishSplash = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.splash = "done";
+    }
+    try {
+      sessionStorage.setItem("flippyy-splash-seen", "1");
+    } catch {
+      // Ignore storage errors.
+    }
+    setVisible(false);
+    setExitingEarly(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("flippyy:splash-done"));
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (document.documentElement.dataset.splash === "done") {
+
+    const handleReplay = () => {
+      finishedRef.current = false;
+      document.documentElement.dataset.splash = "ready";
+      setExitingEarly(false);
+      setVisible(true);
+      setCycle((c) => c + 1);
+    };
+    window.addEventListener("flippyy:replay-intro", handleReplay);
+    return () => window.removeEventListener("flippyy:replay-intro", handleReplay);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !visible) return;
+    if (document.documentElement.dataset.splash === "done" && cycle === 0) {
+      finishedRef.current = true;
       setVisible(false);
+      window.dispatchEvent(new CustomEvent("flippyy:splash-done"));
       return;
     }
 
@@ -18,28 +55,34 @@ export function SplashOverlay() {
       // Ignore storage access errors.
     }
 
-    const timer = window.setTimeout(() => {
-      document.documentElement.dataset.splash = "done";
-      setVisible(false);
-    }, 820);
-
+    const duration = exitingEarly ? 240 : 1260;
+    const timer = window.setTimeout(finishSplash, duration);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [visible, exitingEarly, cycle, finishSplash]);
 
   if (!visible) return null;
 
   return (
     <div
-      aria-hidden="true"
+      key={cycle}
+      role="status"
+      aria-label="Opening Flippyy"
+      data-exiting={exitingEarly ? "true" : "false"}
+      onClick={() => {
+        if (!exitingEarly) setExitingEarly(true);
+      }}
       onAnimationEnd={(e) => {
         if (e.currentTarget === e.target) {
-          document.documentElement.dataset.splash = "done";
-          setVisible(false);
+          finishSplash();
         }
       }}
-      className="flippyy-splash fixed inset-0 z-[60] pointer-events-none flex flex-col items-center justify-center gap-4"
+      className={`flippyy-splash fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 px-6 ${
+        exitingEarly ? "pointer-events-none" : "cursor-pointer"
+      }`}
     >
-      <div className="flippyy-splash-emblem neu-brand-tile h-24 w-24 rounded-[1.85rem] p-3.5 flex items-center justify-center">
+      <div className="flippyy-aurora" aria-hidden="true" />
+
+      <div className="flippyy-splash-emblem neu-brand-tile h-28 w-28 rounded-[2.1rem] p-4 flex items-center justify-center">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 128 128"
@@ -94,7 +137,7 @@ export function SplashOverlay() {
                 rx="16"
                 fill="url(#splash-primary)"
                 stroke="#FFFFFF"
-                strokeOpacity="0.65"
+                strokeOpacity="0.7"
                 strokeWidth="1.25"
               />
               <rect
@@ -124,13 +167,20 @@ export function SplashOverlay() {
         </svg>
       </div>
 
-      <div className="flippyy-splash-wordmark text-center">
-        <div className="text-2xl font-extrabold tracking-tight gradient-text">
+      <div className="flippyy-splash-wordmark text-center space-y-1">
+        <div className="text-3xl font-extrabold tracking-tight gradient-text">
           Flippyy
         </div>
         <div className="text-xs font-semibold tracking-wider uppercase text-[var(--text-muted)]">
           AI Flashcard Studio
         </div>
+      </div>
+
+      <div className="neu-inset h-2 w-40 rounded-full p-0.5 overflow-hidden">
+        <div
+          className="flippyy-splash-progress-fill h-full w-full rounded-full"
+          style={{ background: "var(--grad-primary)" }}
+        />
       </div>
     </div>
   );

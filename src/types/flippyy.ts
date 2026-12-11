@@ -139,6 +139,9 @@ export interface SyncSummary {
   configured: boolean;
   signedIn: boolean;
   userEmail: string | null;
+  userName: string | null;
+  userAvatarUrl: string | null;
+  authProvider: string | null;
   syncing: boolean;
   lastSyncedAt: string | null;
   pendingCount: number;

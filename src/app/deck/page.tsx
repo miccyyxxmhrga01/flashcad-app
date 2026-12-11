@@ -3,7 +3,6 @@
 import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowLeft,
   Camera,
@@ -27,6 +26,8 @@ import {
 import { isCardDue } from "@/lib/fsrs/scheduler";
 import { ExportModal } from "@/components/ExportModal";
 import { RichCardContent } from "@/components/RichCardContent";
+import { useAppData } from "@/components/AppDataProvider";
+import { DeckSkeleton } from "@/components/Skeletons";
 import {
   DECK_GRADIENTS,
   type CardType,
@@ -36,39 +37,23 @@ import {
 function DeckInner() {
   const searchParams = useSearchParams();
   const deckId = searchParams.get("id") || "";
+  const { hydrated, decks, cards, sources: allSources } = useAppData();
 
-  const deck = useLiveQuery(async () => {
+  const deck = useMemo(() => {
+    if (!hydrated) return undefined;
     if (!deckId) return null;
-    const found = await db.decks.get(deckId);
-    if (!found || found.deletedAt) return null;
-    return found;
-  }, [deckId]);
+    return decks.find((d) => d.id === deckId) ?? null;
+  }, [hydrated, deckId, decks]);
 
-  const allCardsRaw = useLiveQuery(
-    () =>
-      deckId
-        ? db.cards
-            .where("deckId")
-            .equals(deckId)
-            .filter((c) => !c.deletedAt)
-            .toArray()
-        : [],
-    [deckId]
+  const allCards = useMemo(
+    () => (deckId ? cards.filter((c) => c.deckId === deckId) : []),
+    [cards, deckId]
   );
-  const allCards = useMemo(() => allCardsRaw ?? [], [allCardsRaw]);
 
-  const sources =
-    useLiveQuery(
-      () =>
-        deckId
-          ? db.sources
-              .where("deckId")
-              .equals(deckId)
-              .filter((s) => !s.deletedAt)
-              .toArray()
-          : [],
-      [deckId]
-    ) ?? [];
+  const sources = useMemo(
+    () => (deckId ? allSources.filter((s) => s.deckId === deckId) : []),
+    [allSources, deckId]
+  );
 
   const [filter, setFilter] = useState<"all" | "due" | CardType>("all");
   const [search, setSearch] = useState("");
@@ -159,19 +144,7 @@ function DeckInner() {
   };
 
   if (deck === undefined) {
-    return (
-      <div className="space-y-4">
-        <div className="glass-neu rounded-3xl p-6 space-y-4">
-          <div className="glass-skeleton h-6 w-1/2 rounded-xl" />
-          <div className="glass-skeleton h-4 w-2/3 rounded-lg" />
-          <div className="grid grid-cols-3 gap-3">
-            <div className="glass-skeleton h-16 rounded-2xl" />
-            <div className="glass-skeleton h-16 rounded-2xl" />
-            <div className="glass-skeleton h-16 rounded-2xl" />
-          </div>
-        </div>
-      </div>
-    );
+    return <DeckSkeleton />;
   }
 
   if (!deckId || deck === null) {
@@ -557,13 +530,7 @@ function DeckInner() {
 
 export default function DeckPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="neu-raised rounded-3xl p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading deck...
-        </div>
-      }
-    >
+    <Suspense fallback={<DeckSkeleton />}>
       <DeckInner />
     </Suspense>
   );

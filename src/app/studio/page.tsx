@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowLeft,
   Check,
@@ -22,6 +21,8 @@ import {
 import { buildApiUrl, parseApiJson } from "@/lib/api/client";
 import { OcclusionCanvas } from "@/components/OcclusionCanvas";
 import { RichCardContent } from "@/components/RichCardContent";
+import { useAppData } from "@/components/AppDataProvider";
+import { StudioSkeleton } from "@/components/Skeletons";
 import type { CoachResponse } from "@/lib/ai/schemas";
 import type { Flashcard, OcclusionBox } from "@/types/flippyy";
 
@@ -35,25 +36,21 @@ function StudioInner() {
   const searchParams = useSearchParams();
   const deckId = searchParams.get("deckId") || "";
   const draftsOnly = searchParams.get("draft") === "1";
+  const { hydrated, decks, cards: allCards } = useAppData();
 
-  const deck = useLiveQuery(async () => {
+  const deck = useMemo(() => {
+    if (!hydrated) return undefined;
     if (!deckId) return null;
-    const found = await db.decks.get(deckId);
-    if (!found || found.deletedAt) return null;
-    return found;
-  }, [deckId]);
+    return decks.find((d) => d.id === deckId) ?? null;
+  }, [hydrated, deckId, decks]);
 
-  const cardsRaw = useLiveQuery(async () => {
+  const cards = useMemo(() => {
     if (!deckId) return [];
-    const all = await db.cards
-      .where("deckId")
-      .equals(deckId)
-      .filter((c) => !c.deletedAt)
-      .toArray();
-    return draftsOnly ? all.filter((c) => c.status === "draft") : all;
-  }, [deckId, draftsOnly]);
-  const cards = useMemo(() => cardsRaw ?? [], [cardsRaw]);
-  const isHydrating = cardsRaw === undefined;
+    const list = allCards.filter((c) => c.deckId === deckId);
+    return draftsOnly ? list.filter((c) => c.status === "draft") : list;
+  }, [allCards, deckId, draftsOnly]);
+
+  const isHydrating = !hydrated;
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [aiBusyId, setAiBusyId] = useState<string | null>(null);
@@ -243,6 +240,10 @@ function StudioInner() {
         </Link>
       </div>
     );
+  }
+
+  if (isHydrating) {
+    return <StudioSkeleton />;
   }
 
   return (
@@ -472,13 +473,7 @@ function StudioInner() {
 
 export default function StudioPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="neu-raised rounded-3xl p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading Flippyy Studio...
-        </div>
-      }
-    >
+    <Suspense fallback={<StudioSkeleton />}>
       <StudioInner />
     </Suspense>
   );

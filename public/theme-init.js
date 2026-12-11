@@ -11,6 +11,8 @@
           : "light"
         : pref;
     document.documentElement.dataset.theme = resolved;
+    document.documentElement.classList.toggle("dark", resolved === "dark");
+    document.documentElement.style.colorScheme = resolved;
 
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var seen = sessionStorage.getItem("flippyy-splash-seen") === "1";

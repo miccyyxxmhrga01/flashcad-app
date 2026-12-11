@@ -2,9 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   BookOpen,
   Camera,
@@ -17,10 +16,9 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { db } from "@/lib/db/dexie";
-import { isCardDue } from "@/lib/fsrs/scheduler";
 import { useTheme } from "@/components/ThemeProvider";
 import { useSync } from "@/components/SyncProvider";
+import { useAppData } from "@/components/AppDataProvider";
 import { PageTransition } from "@/components/PageTransition";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -41,19 +39,48 @@ function isActiveRoute(pathname: string, href: string): boolean {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
+  const router = useRouter();
   const { resolved, toggleTheme } = useTheme();
-  const { online, syncing, signedIn, pendingCount, outboxCount, syncNow } = useSync();
+  const {
+    online,
+    syncing,
+    signedIn,
+    userEmail,
+    userName,
+    userAvatarUrl,
+    pendingCount,
+    outboxCount,
+    syncNow,
+  } = useSync();
+  const { dueCount } = useAppData();
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
     null
   );
 
-  const dueCount =
-    useLiveQuery(async () => {
-      const now = new Date();
-      const cards = await db.cards.filter((c) => !c.deletedAt).toArray();
-      return cards.filter((c) => isCardDue(c, now)).length;
-    }, []) ?? 0;
+  // Eagerly prefetch core dock routes on idle so tab taps feel instant with zero reload.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const routes = ["/", "/create", "/study", "/settings"];
+    const run = () => {
+      for (const r of routes) {
+        router.prefetch(r);
+      }
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (
+        cb: IdleRequestCallback,
+        opts?: IdleRequestOptions
+      ) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(run, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(run, 300);
+    return () => window.clearTimeout(timer);
+  }, [router]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -122,11 +149,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               data-pressed={syncing ? "true" : "false"}
               onClick={() => syncNow()}
-              title={online ? "Tap to sync" : "Offline mode — local storage active"}
+              title={
+                signedIn
+                  ? `${userName || userEmail || "Cloud"} — tap to sync`
+                  : online
+                  ? "Tap to sync"
+                  : "Offline mode — local storage active"
+              }
               className="neu-nav-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap"
             >
               {syncing ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-500" />
+              ) : signedIn && userAvatarUrl ? (
+                <img
+                  src={userAvatarUrl}
+                  alt={userName || "Account"}
+                  referrerPolicy="no-referrer"
+                  className="h-4 w-4 rounded-full object-cover"
+                />
               ) : online ? (
                 <Cloud className="h-3.5 w-3.5 text-emerald-500" />
               ) : (
@@ -167,11 +207,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Focused Centered App Viewport (no z-index trap so z-50 sheets rise above dock) */}
-      <main className="relative flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-32">
+      <main className="relative flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-36">
         <PageTransition>{children}</PageTransition>
       </main>
 
-      {/* Floating Tactile Pillow Neumorphic Bottom Dock */}
+      {/* Glassmorphic Bottom Navigation Dock with Floating Raised Active Pill */}
       <nav
         aria-label="App navigation"
         className="fixed bottom-0 inset-x-0 z-40 px-4 pointer-events-none"
@@ -180,6 +220,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="glass-dock pointer-events-auto max-w-md mx-auto rounded-[1.85rem] p-2 grid grid-cols-4 items-center gap-1.5">
           <Link
             href="/"
+            prefetch={true}
             data-active={isActiveRoute(pathname, "/") ? "true" : "false"}
             className={`neu-dock-tab min-h-[50px] flex flex-col items-center justify-center gap-0.5 rounded-[1.25rem] pt-1.5 pb-2.5 text-[11px] font-bold ${
               isActiveRoute(pathname, "/")
@@ -193,6 +234,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <Link
             href="/create"
+            prefetch={true}
             data-active={isActiveRoute(pathname, "/create") ? "true" : "false"}
             className="neu-dock-scan min-h-[50px] flex flex-col items-center justify-center gap-0.5 rounded-[1.25rem] py-1.5 text-[11px] font-extrabold"
           >
@@ -202,6 +244,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <Link
             href="/study"
+            prefetch={true}
             data-active={isActiveRoute(pathname, "/study") ? "true" : "false"}
             className={`neu-dock-tab min-h-[50px] flex flex-col items-center justify-center gap-0.5 rounded-[1.25rem] pt-1.5 pb-2.5 text-[11px] font-bold ${
               isActiveRoute(pathname, "/study")
@@ -225,6 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <Link
             href="/settings"
+            prefetch={true}
             data-active={isActiveRoute(pathname, "/settings") ? "true" : "false"}
             className={`neu-dock-tab min-h-[50px] flex flex-col items-center justify-center gap-0.5 rounded-[1.25rem] pt-1.5 pb-2.5 text-[11px] font-bold ${
               isActiveRoute(pathname, "/settings")

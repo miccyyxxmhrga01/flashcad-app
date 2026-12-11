@@ -10,7 +10,6 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowLeft,
   Brain,
@@ -31,6 +30,8 @@ import {
 import { buildApiUrl, parseApiJson } from "@/lib/api/client";
 import { FlashcardView } from "@/components/FlashcardView";
 import { useSync } from "@/components/SyncProvider";
+import { useAppData } from "@/components/AppDataProvider";
+import { StudySkeleton } from "@/components/Skeletons";
 import type { CoachResponse } from "@/lib/ai/schemas";
 import type { Flashcard } from "@/types/flippyy";
 
@@ -46,6 +47,7 @@ function StudyInner() {
   const deckId = searchParams.get("deckId");
   const initialMode = searchParams.get("mode") === "cram" ? "cram" : "srs";
   const { online } = useSync();
+  const { hydrated, decks, cards, studyCacheRef } = useAppData();
 
   const [mode, setMode] = useState<"srs" | "cram">(initialMode);
   const [queue, setQueue] = useState<Flashcard[]>([]);
@@ -66,27 +68,37 @@ function StudyInner() {
     setInitializedKey("");
   }, [initialMode, deckId]);
 
-  const decksRaw = useLiveQuery(() => db.decks.toArray(), []);
-  const decks = useMemo(() => decksRaw ?? [], [decksRaw]);
-  const allApprovedRaw = useLiveQuery(async () => {
-    const list = deckId
-      ? await db.cards
-          .where("deckId")
-          .equals(deckId)
-          .filter((c) => !c.deletedAt && c.status === "approved")
-          .toArray()
-      : await db.cards
-          .filter((c) => !c.deletedAt && c.status === "approved")
-          .toArray();
-    return list;
-  }, [deckId]);
-  const allApproved = useMemo(() => allApprovedRaw ?? [], [allApprovedRaw]);
+  const allApproved = useMemo(
+    () =>
+      cards.filter(
+        (c) =>
+          c.status === "approved" && (!deckId || c.deckId === deckId)
+      ),
+    [cards, deckId]
+  );
 
   const sessionKey = `${deckId || "all"}:${mode}`;
 
   useEffect(() => {
-    if (allApprovedRaw === undefined) return;
+    if (!hydrated) return;
     if (initializedKey === sessionKey) return;
+
+    const cached = studyCacheRef.current[sessionKey];
+    if (cached && (cached.queueIds.length > 0 || cached.completedCount > 0)) {
+      const byId = new Map(allApproved.map((c) => [c.id, c]));
+      const restoredQueue = cached.queueIds
+        .map((id) => byId.get(id))
+        .filter((c): c is Flashcard => Boolean(c));
+      if (restoredQueue.length > 0 || cached.completedCount > 0) {
+        setQueue(restoredQueue);
+        setCompletedCount(cached.completedCount);
+        setAgainCount(cached.againCount);
+        setFlipped(cached.flipped);
+        setCoachResult(null);
+        setInitializedKey(sessionKey);
+        return;
+      }
+    }
 
     const now = new Date();
     const initial =
@@ -99,10 +111,28 @@ function StudyInner() {
     setFlipped(false);
     setCoachResult(null);
     setInitializedKey(sessionKey);
-  }, [allApprovedRaw, allApproved, mode, sessionKey, initializedKey]);
+  }, [hydrated, allApproved, mode, sessionKey, initializedKey, studyCacheRef]);
 
-  const isHydrating =
-    allApprovedRaw === undefined || initializedKey !== sessionKey;
+  useEffect(() => {
+    if (!hydrated || initializedKey !== sessionKey) return;
+    studyCacheRef.current[sessionKey] = {
+      queueIds: queue.map((c) => c.id),
+      completedCount,
+      againCount,
+      flipped,
+    };
+  }, [
+    hydrated,
+    initializedKey,
+    sessionKey,
+    queue,
+    completedCount,
+    againCount,
+    flipped,
+    studyCacheRef,
+  ]);
+
+  const isHydrating = !hydrated || initializedKey !== sessionKey;
 
   const currentCard = queue[0] ?? null;
 
@@ -244,8 +274,12 @@ function StudyInner() {
   const progressPct =
     totalInSession > 0 ? Math.round((completedCount / totalInSession) * 100) : 0;
 
+  if (isHydrating) {
+    return <StudySkeleton />;
+  }
+
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="max-w-3xl mx-auto space-y-5 pb-10">
       {/* Top Study Bar */}
       <div className="neu-raised rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -261,9 +295,7 @@ function StudyInner() {
               {currentDeck?.title || (deckId ? "Deck Study" : "All Due Cards")}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              {isHydrating
-                ? "Loading deck..."
-                : `${queue.length} remaining • ${completedCount} reviewed`}
+              {`${queue.length} remaining • ${completedCount} reviewed`}
             </div>
           </div>
         </div>
@@ -273,6 +305,7 @@ function StudyInner() {
             type="button"
             data-active={mode === "srs"}
             onClick={() => {
+              delete studyCacheRef.current[`${deckId || "all"}:srs`];
               setMode("srs");
               setInitializedKey("");
             }}
@@ -285,6 +318,7 @@ function StudyInner() {
             type="button"
             data-active={mode === "cram"}
             onClick={() => {
+              delete studyCacheRef.current[`${deckId || "all"}:cram`];
               setMode("cram");
               setInitializedKey("");
             }}
@@ -307,19 +341,7 @@ function StudyInner() {
         />
       </div>
 
-      {isHydrating ? (
-        <div className="glass-neu rounded-3xl p-6 sm:p-8 space-y-5 min-h-[300px] flex flex-col justify-between">
-          <div className="flex justify-between items-center">
-            <div className="glass-skeleton h-3 w-24 rounded-full" />
-            <div className="glass-skeleton h-5 w-20 rounded-full" />
-          </div>
-          <div className="space-y-3 my-auto">
-            <div className="glass-skeleton h-5 w-3/4 mx-auto rounded-xl" />
-            <div className="glass-skeleton h-5 w-1/2 mx-auto rounded-xl" />
-          </div>
-          <div className="glass-skeleton h-11 w-full rounded-2xl" />
-        </div>
-      ) : !currentCard ? (
+      {!currentCard ? (
         <div className="neu-raised rounded-[1.75rem] p-8 sm:p-10 text-center space-y-4">
           <CheckCircle2 className="h-12 w-12 mx-auto text-emerald-500" />
           <h1 className="text-2xl font-extrabold">
@@ -337,6 +359,7 @@ function StudyInner() {
               <button
                 type="button"
                 onClick={() => {
+                  delete studyCacheRef.current[`${deckId || "all"}:cram`];
                   setMode("cram");
                   setInitializedKey("");
                 }}
@@ -499,13 +522,7 @@ function StudyInner() {
 
 export default function StudyPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="neu-raised rounded-3xl p-8 text-center text-sm text-[var(--text-secondary)]">
-          Loading study session...
-        </div>
-      }
-    >
+    <Suspense fallback={<StudySkeleton />}>
       <StudyInner />
     </Suspense>
   );

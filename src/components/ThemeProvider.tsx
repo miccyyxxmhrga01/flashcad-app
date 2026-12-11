@@ -31,6 +31,8 @@ function getSystemTheme(): ResolvedTheme {
 function applyDomTheme(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.theme = resolved;
+  document.documentElement.classList.toggle("dark", resolved === "dark");
+  document.documentElement.style.colorScheme = resolved;
   const bg = resolved === "dark" ? "#111526" : "#E5ECF7";
 
   const metas = document.querySelectorAll('meta[name="theme-color"]');
@@ -87,7 +89,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleTheme = () => {
-    setPreference(resolved === "dark" ? "light" : "dark");
+    const liveTheme =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "dark"
+        ? "dark"
+        : resolved;
+    setPreference(liveTheme === "dark" ? "light" : "dark");
   };
 
   return (

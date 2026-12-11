@@ -23,11 +23,13 @@
   --neu-rim: rgba(255, 255, 255, 0.82);
   --neu-border: rgba(183, 196, 222, 0.48);
 
-  /* Sculpted Clay-Glass Navigation Tokens (135deg top-left key light) */
-  --neu-nav-bar-bg: linear-gradient(180deg, rgba(242, 247, 255, 0.90) 0%, rgba(227, 235, 249, 0.86) 100%);
-  --neu-nav-dock-bg: linear-gradient(145deg, rgba(247, 250, 255, 0.92) 0%, rgba(225, 234, 248, 0.89) 100%);
+  /* Sculpted Clay-Glass & Floating Neumorphic Navigation Tokens */
+  --neu-nav-bar-bg: linear-gradient(180deg, rgba(242, 247, 255, 0.86) 0%, rgba(227, 235, 249, 0.78) 100%);
+  --neu-nav-dock-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(232, 241, 255, 0.36) 100%);
+  --neu-nav-dock-border: rgba(255, 255, 255, 0.76);
   --neu-nav-ctrl-bg: linear-gradient(145deg, #F5F8FF 0%, #E1E9F6 100%);
   --neu-nav-well-bg: linear-gradient(145deg, rgba(206, 218, 238, 0.84) 0%, rgba(235, 241, 252, 0.90) 100%);
+  --neu-float-active-bg: linear-gradient(145deg, #FAFCFF 0%, #E3EDFA 100%);
 
   --neu-nav-shadow-dark: rgba(138, 157, 194, 0.48);
   --neu-nav-shadow-ambient: rgba(138, 157, 194, 0.24);
@@ -87,10 +89,12 @@
   --neu-rim: rgba(255, 255, 255, 0.12);
   --neu-border: rgba(255, 255, 255, 0.08);
 
-  --neu-nav-bar-bg: linear-gradient(180deg, rgba(27, 34, 58, 0.90) 0%, rgba(17, 22, 40, 0.88) 100%);
-  --neu-nav-dock-bg: linear-gradient(145deg, rgba(35, 44, 74, 0.90) 0%, rgba(20, 26, 47, 0.93) 100%);
+  --neu-nav-bar-bg: linear-gradient(180deg, rgba(27, 34, 58, 0.86) 0%, rgba(17, 22, 40, 0.80) 100%);
+  --neu-nav-dock-bg: linear-gradient(135deg, rgba(32, 41, 72, 0.58) 0%, rgba(16, 22, 42, 0.46) 100%);
+  --neu-nav-dock-border: rgba(255, 255, 255, 0.16);
   --neu-nav-ctrl-bg: linear-gradient(145deg, #242D4D 0%, #171D34 100%);
   --neu-nav-well-bg: linear-gradient(145deg, rgba(11, 15, 28, 0.90) 0%, rgba(24, 31, 54, 0.80) 100%);
+  --neu-float-active-bg: linear-gradient(145deg, #2E3A63 0%, #1C2442 100%);
 
   --neu-nav-shadow-dark: rgba(4, 6, 14, 0.84);
   --neu-nav-shadow-ambient: rgba(4, 6, 14, 0.52);
@@ -225,6 +229,7 @@ a,
 /* Extruded Top-Bar Controls */
 .neu-nav-pill,
 .neu-nav-icon-btn {
+  outline: none;
   background: var(--neu-nav-ctrl-bg);
   border: 1px solid var(--neu-nav-specular);
   box-shadow:
@@ -232,7 +237,15 @@ a,
     -3px -3px 8px var(--neu-nav-shadow-light),
     inset 1px 1px 1px var(--neu-nav-specular),
     inset -1px -1.5px 2px var(--neu-nav-bevel-bottom);
-  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out);
+  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.neu-nav-pill:focus-visible,
+.neu-nav-icon-btn:focus-visible {
+  box-shadow:
+    4px 5px 11px var(--neu-nav-shadow-dark),
+    -3px -3px 8px var(--neu-nav-shadow-light),
+    0 0 0 2.5px var(--accent-indigo);
 }
 
 .neu-nav-pill:active:not(:disabled),
@@ -246,24 +259,35 @@ a,
     inset -2.5px -2.5px 6px var(--neu-nav-inset-light);
 }
 
-/* Floating Tactile Pillow Bottom Navigation Dock */
+/* Frosted Glassmorphism Bottom Dock + Floating Raised Neumorphism Selected Tab */
 .glass-dock {
   background: var(--neu-nav-dock-bg);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  border: 1px solid var(--neu-nav-specular);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid var(--neu-nav-dock-border);
+  overflow: visible;
   box-shadow:
-    8px 14px 28px -4px var(--neu-nav-shadow-dark),
-    2px 4px 10px -2px var(--neu-nav-shadow-ambient),
-    -6px -6px 16px var(--neu-nav-shadow-light),
-    inset 1.5px 1.5px 2px var(--neu-nav-specular),
-    inset -1.5px -2px 4px var(--neu-nav-bevel-bottom);
+    0 14px 34px -8px var(--neu-nav-shadow-dark),
+    0 4px 12px -2px var(--neu-nav-shadow-ambient),
+    inset 0 1.5px 1px var(--neu-nav-specular),
+    inset 0 -1px 2px var(--neu-nav-bevel-bottom);
 }
 
 .neu-dock-tab {
   position: relative;
+  outline: none;
   border: 1px solid transparent;
-  transition: transform 130ms var(--ease-out), color 160ms ease, opacity 160ms ease;
+  background: transparent;
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    border-color 180ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.neu-dock-tab:focus-visible {
+  box-shadow: 0 0 0 2.5px var(--accent-indigo);
 }
 
 .neu-dock-tab:active {
@@ -271,11 +295,19 @@ a,
 }
 
 .neu-dock-tab[data-active="true"] {
-  background: var(--neu-nav-well-bg);
-  border-color: var(--neu-border);
+  transform: translateY(-4px) scale(1.03);
+  background: var(--neu-float-active-bg);
+  border-color: var(--neu-nav-specular);
   box-shadow:
-    inset 4px 4px 9px var(--neu-nav-inset-dark),
-    inset -3px -3px 7px var(--neu-nav-inset-light);
+    6px 10px 20px var(--neu-nav-shadow-dark),
+    -4px -4px 12px var(--neu-nav-shadow-light),
+    0 8px 18px -6px var(--glow-primary),
+    inset 1px 1px 1.5px var(--neu-nav-specular),
+    inset -1px -1.5px 2px var(--neu-nav-bevel-bottom);
+}
+
+.neu-dock-tab[data-active="true"]:active {
+  transform: translateY(-2px) scale(0.98);
 }
 
 .neu-dock-tab[data-active="true"]::after {
@@ -288,28 +320,39 @@ a,
   border-radius: 999px;
   transform: translateX(-50%);
   background: var(--grad-primary);
-  opacity: 0.92;
+  opacity: 0.95;
 }
 
 .neu-dock-scan {
-  background: var(--grad-primary);
+  outline: none;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.86) 0%, rgba(56, 189, 248, 0.86) 100%);
   color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.44);
   box-shadow:
-    0 10px 20px -5px var(--glow-primary),
-    3px 5px 10px -2px var(--neu-nav-shadow-dark),
-    -3px -3px 8px var(--neu-nav-shadow-light),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
-    inset 0 -2px 4px rgba(30, 41, 107, 0.28);
-  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out);
+    0 8px 18px -5px var(--glow-primary),
+    inset 0 1px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -1.5px 3px rgba(30, 41, 107, 0.20);
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+}
+
+.neu-dock-scan:focus-visible {
+  box-shadow:
+    0 8px 18px -5px var(--glow-primary),
+    0 0 0 2.5px var(--accent-indigo);
 }
 
 .neu-dock-scan[data-active="true"] {
+  transform: translateY(-4px) scale(1.04);
+  background: var(--grad-primary);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 0 0 2px var(--neu-dock-badge-ring),
-    0 0 0 4px var(--accent-indigo),
-    0 10px 22px -4px var(--glow-primary),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.6);
+    6px 12px 24px -4px var(--glow-primary),
+    -4px -4px 12px var(--neu-nav-shadow-light),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.62),
+    inset 0 -2px 4px rgba(30, 41, 107, 0.28);
 }
 
 .neu-dock-scan:active {
@@ -317,6 +360,10 @@ a,
   box-shadow:
     inset 2px 3px 8px rgba(15, 23, 42, 0.34),
     0 4px 10px -2px var(--glow-primary);
+}
+
+.neu-dock-scan[data-active="true"]:active {
+  transform: translateY(-2px) scale(0.98);
 }
 
 .neu-input {
@@ -341,6 +388,7 @@ a,
 }
 
 .neu-btn {
+  outline: none;
   background: var(--bg-elevated);
   backdrop-filter: blur(14px) saturate(150%);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
@@ -353,6 +401,12 @@ a,
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out), opacity 120ms;
 }
 
+.neu-btn:focus-visible,
+.neu-pill:focus-visible,
+.neu-btn-gradient:focus-visible {
+  box-shadow: 0 0 0 2.5px var(--accent-indigo);
+}
+
 .neu-btn:active:not(:disabled) {
   transform: scale(0.97);
   box-shadow:
@@ -361,6 +415,7 @@ a,
 }
 
 .neu-btn-gradient {
+  outline: none;
   background: var(--grad-primary);
   color: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.42);
@@ -379,6 +434,7 @@ a,
 }
 
 .neu-pill {
+  outline: none;
   background: var(--bg-elevated);
   backdrop-filter: blur(12px) saturate(150%);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
@@ -408,7 +464,8 @@ a,
   .neu-pill:hover:not([data-active="true"]),
   .neu-nav-pill:hover:not(:disabled),
   .neu-nav-icon-btn:hover:not(:disabled),
-  .neu-dock-scan:hover {
+  .neu-dock-tab:not([data-active="true"]):hover,
+  .neu-dock-scan:not([data-active="true"]):hover {
     transform: translateY(-1px);
   }
   .neu-btn-gradient:hover:not(:disabled) {
@@ -455,25 +512,45 @@ html[data-splash="done"] .flippyy-splash {
 
 .flippyy-splash {
   background: var(--bg-canvas);
-  animation: flippyy-splash-exit 280ms var(--ease-out) 480ms forwards;
+  animation: flippyy-splash-exit 320ms var(--ease-out) 920ms forwards;
+}
+
+.flippyy-splash[data-exiting="true"] {
+  animation: flippyy-splash-exit 220ms var(--ease-out) 0ms forwards;
 }
 
 .flippyy-splash-emblem {
-  animation: flippyy-splash-pop 300ms var(--ease-out) backwards;
+  animation: flippyy-splash-pop 380ms var(--ease-out) backwards;
 }
 
 .flippyy-splash-card-back {
   transform-origin: 51px 60px;
-  animation: flippyy-card-fan-back 340ms var(--ease-out) 40ms backwards;
+  animation: flippyy-card-fan-back 440ms var(--ease-out) 80ms backwards;
 }
 
 .flippyy-splash-card-front {
   transform-origin: 74px 63px;
-  animation: flippyy-card-fan-front 360ms var(--ease-out) 60ms backwards;
+  animation: flippyy-card-fan-front 460ms var(--ease-out) 130ms backwards;
 }
 
 .flippyy-splash-wordmark {
-  animation: flippyy-rise-in 260ms var(--ease-out) 140ms backwards;
+  animation: flippyy-rise-in 320ms var(--ease-out) 220ms backwards;
+}
+
+.flippyy-splash-progress-fill {
+  transform-origin: left center;
+  animation: flippyy-splash-progress 840ms var(--ease-out) 80ms backwards;
+}
+
+@keyframes flippyy-splash-progress {
+  from {
+    transform: scaleX(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
 }
 
 .flippyy-page-enter {
@@ -674,6 +751,10 @@ html[data-splash="done"] .flippyy-splash {
     opacity: 1;
     pointer-events: auto;
   }
+  .neu-dock-tab[data-active="true"],
+  .neu-dock-scan[data-active="true"] {
+    transform: none;
+  }
   .neu-btn,
   .neu-btn-gradient,
   .neu-pill,
@@ -682,7 +763,7 @@ html[data-splash="done"] .flippyy-splash {
   .neu-dock-tab,
   .neu-dock-scan,
   .glass-skeleton {
-    transition: opacity 120ms ease;
+    transition: opacity 120ms ease, box-shadow 120ms ease;
     animation: none;
   }
 }
