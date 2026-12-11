@@ -1,0 +1,25 @@
+# Dependencies & builds
+node_modules/
+.next/
+out/
+.cap-api-backup/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Generated runtime assets
+public/sql-wasm.js
+public/sql-wasm.wasm
+
+# Android local artifacts
+android/local.properties
+android/app/build/
+android/build/
+android/.gradle/
+
+# Logs & TS cache
+npm-debug.log*
+.DS_Store
+tsconfig.tsbuildinfo

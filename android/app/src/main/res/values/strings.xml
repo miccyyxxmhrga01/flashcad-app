@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Flippyy</string>
+    <string name="title_activity_main">Flippyy</string>
+    <string name="package_name">app.flippyy.study</string>
+    <string name="custom_url_scheme">app.flippyy.study</string>
+</resources>

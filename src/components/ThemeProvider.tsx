@@ -1,0 +1,98 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { StatusBar, Style } from "@capacitor/status-bar";
+
+export type ThemePreference = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
+
+interface ThemeContextValue {
+  preference: ThemePreference;
+  resolved: ResolvedTheme;
+  setPreference: (pref: ThemePreference) => void;
+  toggleTheme: () => void;
+}
+
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+const STORAGE_KEY = "flippyy-theme";
+
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === "undefined") return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function applyDomTheme(resolved: ResolvedTheme) {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.theme = resolved;
+  const bg = resolved === "dark" ? "#1A1E2E" : "#E8EDF5";
+
+  const meta = document.querySelector('meta[name="theme-color"]:not([media])') as HTMLMetaElement | null;
+  if (meta) {
+    meta.content = bg;
+  } else {
+    const el = document.createElement("meta");
+    el.name = "theme-color";
+    el.content = bg;
+    document.head.appendChild(el);
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    StatusBar.setBackgroundColor({ color: bg }).catch(() => {});
+    StatusBar.setStyle({
+      style: resolved === "dark" ? Style.Dark : Style.Light,
+    }).catch(() => {});
+  }
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [preference, setPreferenceState] = useState<ThemePreference>("light");
+  const [resolved, setResolved] = useState<ResolvedTheme>("light");
+
+  useEffect(() => {
+    const saved = (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) || "light";
+    setPreferenceState(saved);
+    const next = saved === "system" ? getSystemTheme() : saved;
+    setResolved(next);
+    applyDomTheme(next);
+
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => {
+      const currentPref = (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) || "light";
+      if (currentPref === "system") {
+        const sys = getSystemTheme();
+        setResolved(sys);
+        applyDomTheme(sys);
+      }
+    };
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
+  const setPreference = (pref: ThemePreference) => {
+    localStorage.setItem(STORAGE_KEY, pref);
+    setPreferenceState(pref);
+    const next = pref === "system" ? getSystemTheme() : pref;
+    setResolved(next);
+    applyDomTheme(next);
+  };
+
+  const toggleTheme = () => {
+    setPreference(resolved === "dark" ? "light" : "dark");
+  };
+
+  return (
+    <ThemeContext.Provider value={{ preference, resolved, setPreference, toggleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function useTheme() {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) {
+    throw new Error("useTheme must be used inside ThemeProvider");
+  }
+  return ctx;
+}
