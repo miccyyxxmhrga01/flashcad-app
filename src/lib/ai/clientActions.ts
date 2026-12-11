@@ -1,4 +1,4 @@
-import { buildApiUrl } from "@/lib/api/client";
+import { buildApiUrl, parseApiJson } from "@/lib/api/client";
 import { createDeck, db, saveMediaBlob } from "@/lib/db/dexie";
 import { createInitialFsrsState } from "@/lib/fsrs/scheduler";
 import type { GenerateCardsResponse, OutlineResponse } from "@/lib/ai/schemas";
@@ -32,7 +32,7 @@ export async function requestOutlineFromServer(
     body: form,
   });
 
-  const payload = (await res.json()) as { outline?: OutlineResponse; error?: string };
+  const payload = await parseApiJson<{ outline?: OutlineResponse; error?: string }>(res);
   if (!res.ok || !payload.outline) {
     throw new Error(payload.error || `Outline failed (${res.status})`);
   }
@@ -72,12 +72,14 @@ export async function generateAndSaveToDexie(
     body: form,
   });
 
-  const payload = (await res.json()) as GenerateCardsResponse & {
-    mediaCategory?: "image" | "document";
-    kind?: SourceDocument["kind"];
-    mimeType?: string;
-    error?: string;
-  };
+  const payload = await parseApiJson<
+    GenerateCardsResponse & {
+      mediaCategory?: "image" | "document";
+      kind?: SourceDocument["kind"];
+      mimeType?: string;
+      error?: string;
+    }
+  >(res);
 
   if (!res.ok || !Array.isArray(payload.cards)) {
     throw new Error(payload.error || `Generation failed (${res.status})`);
@@ -86,9 +88,10 @@ export async function generateAndSaveToDexie(
   const now = new Date();
   const nowIso = now.toISOString();
 
-  // Resolve or create deck
+  // Verify target deck exists and is not soft-deleted
   let targetDeckId = params.deckId || "";
-  if (!targetDeckId) {
+  const existingDeck = targetDeckId ? await db.decks.get(targetDeckId) : undefined;
+  if (!existingDeck || existingDeck.deletedAt) {
     const existingCount = await db.decks.count();
     const gradient =
       params.gradient ?? GRADIENT_CYCLE[existingCount % GRADIENT_CYCLE.length];
@@ -108,7 +111,8 @@ export async function generateAndSaveToDexie(
 
   const sourceId = crypto.randomUUID();
   const resolvedKind = payload.kind ?? "other";
-  const resolvedMime = payload.mimeType || params.mimeType || "application/octet-stream";
+  const resolvedMime =
+    payload.mimeType || params.mimeType || "application/octet-stream";
 
   const sourceDoc: SourceDocument = {
     id: sourceId,
@@ -127,7 +131,9 @@ export async function generateAndSaveToDexie(
   await db.sources.put(sourceDoc);
 
   const hasOcclusionCards = payload.cards.some(
-    (c) => c.cardType === "image_occlusion" || (c.occlusionBoxes && c.occlusionBoxes.length > 0)
+    (c) =>
+      c.cardType === "image_occlusion" ||
+      (c.occlusionBoxes && c.occlusionBoxes.length > 0)
   );
 
   let savedImageMediaId: string | null = null;
@@ -154,11 +160,13 @@ export async function generateAndSaveToDexie(
 
   const draftCards: Flashcard[] = [];
   for (const item of payload.cards) {
-    const boxes: OcclusionBox[] | undefined = item.occlusionBoxes?.map((b, idx) => ({
-      id: `box-${idx + 1}-${crypto.randomUUID().slice(0, 5)}`,
-      label: b.label,
-      box2d: b.box_2d,
-    }));
+    const boxes: OcclusionBox[] | undefined = item.occlusionBoxes?.map(
+      (b, idx) => ({
+        id: `box-${idx + 1}-${crypto.randomUUID().slice(0, 5)}`,
+        label: b.label,
+        box2d: b.box_2d,
+      })
+    );
 
     if (
       item.cardType === "image_occlusion" &&
@@ -166,7 +174,6 @@ export async function generateAndSaveToDexie(
       boxes &&
       boxes.length > 1
     ) {
-      // Create one atomic occlusion card per label box
       for (const box of boxes) {
         const fsrs = createInitialFsrsState(now);
         draftCards.push({
@@ -201,7 +208,8 @@ export async function generateAndSaveToDexie(
         status: "draft",
         front: item.front,
         back: item.back,
-        clozeText: item.clozeText ?? (item.cardType === "cloze" ? item.front : null),
+        clozeText:
+          item.clozeText ?? (item.cardType === "cloze" ? item.front : null),
         hint: item.hint ?? null,
         sourceRef: item.sourceRef ?? params.fileName,
         tags: item.tags ?? [],

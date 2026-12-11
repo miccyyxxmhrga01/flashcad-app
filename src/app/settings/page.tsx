@@ -15,6 +15,7 @@ import { useTheme, type ThemePreference } from "@/components/ThemeProvider";
 import { useSync } from "@/components/SyncProvider";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
+  clearSyncedLocalData,
   exportFullBackupJson,
   getOfflineStorageStats,
   importFullBackupJson,
@@ -42,11 +43,17 @@ export default function SettingsPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [authMsg, setAuthMsg] = useState<{
+    text: string;
+    tone: "ok" | "err";
+  } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [apiUrl, setApiUrl] = useState("");
-  const [connStatus, setConnStatus] = useState<string | null>(null);
+  const [connStatus, setConnStatus] = useState<{
+    text: string;
+    tone: "ok" | "err" | "info";
+  } | null>(null);
 
   const [stats, setStats] = useState<{
     deckCount: number;
@@ -56,7 +63,10 @@ export default function SettingsPage() {
     outboxCount: number;
     pendingSyncCount: number;
   } | null>(null);
-  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [backupMsg, setBackupMsg] = useState<{
+    text: string;
+    tone: "ok" | "err";
+  } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadStats = () => {
@@ -70,24 +80,44 @@ export default function SettingsPage() {
 
   const handleAuth = async (mode: "signin" | "signup") => {
     const supabase = getSupabaseClient();
-    if (!supabase || !email || !password) return;
+    if (!supabase) return;
+    if (!email.trim() || !password) {
+      setAuthMsg({
+        text: "Please enter both email and password.",
+        tone: "err",
+      });
+      return;
+    }
+
     setAuthBusy(true);
     setAuthMsg(null);
     try {
       const res =
         mode === "signin"
-          ? await supabase.auth.signInWithPassword({ email, password })
-          : await supabase.auth.signUp({ email, password });
+          ? await supabase.auth.signInWithPassword({
+              email: email.trim(),
+              password,
+            })
+          : await supabase.auth.signUp({ email: email.trim(), password });
       if (res.error) throw res.error;
       await refreshAuth();
-      setAuthMsg(
-        mode === "signup"
-          ? "Account created! Check your inbox if email confirmation is enabled."
-          : "Signed in and syncing!"
-      );
-      syncNow().catch(() => {});
+      setAuthMsg({
+        text:
+          mode === "signup"
+            ? res.data.session
+              ? "Account created and signed in!"
+              : "Account created! Check your inbox to confirm your email before signing in."
+            : "Signed in and syncing!",
+        tone: "ok",
+      });
+      if (res.data.session) {
+        syncNow().catch(() => {});
+      }
     } catch (err) {
-      setAuthMsg(err instanceof Error ? err.message : "Authentication failed.");
+      setAuthMsg({
+        text: err instanceof Error ? err.message : "Authentication failed.",
+        tone: "err",
+      });
     } finally {
       setAuthBusy(false);
     }
@@ -96,23 +126,54 @@ export default function SettingsPage() {
   const handleSignOut = async () => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
-    await supabase.auth.signOut();
-    await refreshAuth();
-    setAuthMsg("Signed out. Local offline decks remain available.");
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      await clearSyncedLocalData();
+      await refreshAuth();
+      loadStats();
+      setAuthMsg({
+        text: "Signed out and cleared account cache on this device.",
+        tone: "ok",
+      });
+    } catch (err) {
+      setAuthMsg({
+        text: err instanceof Error ? err.message : "Sign out failed.",
+        tone: "err",
+      });
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   const handleTestServer = async () => {
-    setCustomApiBaseUrl(apiUrl);
-    setConnStatus("Testing connection...");
-    const res = await testServerConnection(apiUrl);
-    if (res.ok) {
-      setConnStatus(
-        `Connected! Model: ${res.model || "gemini-4-hydrogen"} • Gemini Key: ${
-          res.geminiConfigured ? "Configured" : "Missing on server"
-        }`
-      );
-    } else {
-      setConnStatus(`Connection failed: ${res.error || "Unknown error"}`);
+    setConnStatus({ text: "Validating and testing connection...", tone: "info" });
+    try {
+      const normalized = setCustomApiBaseUrl(apiUrl);
+      setApiUrl(normalized);
+      const res = await testServerConnection(normalized);
+      if (res.ok) {
+        setConnStatus({
+          text: `Connected!${res.model ? ` Model: ${res.model}` : ""}${
+            res.geminiConfigured !== undefined
+              ? ` • Gemini Key: ${res.geminiConfigured ? "Configured" : "Missing"}`
+              : ""
+          }`,
+          tone: "ok",
+        });
+      } else {
+        setConnStatus({
+          text: `Connection failed: ${res.error || "Unknown error"}`,
+          tone: "err",
+        });
+      }
+    } catch (err) {
+      setConnStatus({
+        text: err instanceof Error ? err.message : "Invalid server URL.",
+        tone: "err",
+      });
     }
   };
 
@@ -123,7 +184,7 @@ export default function SettingsPage() {
       json,
       "application/json"
     );
-    setBackupMsg("Backup exported.");
+    setBackupMsg({ text: "Backup exported.", tone: "ok" });
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -133,9 +194,15 @@ export default function SettingsPage() {
       const text = await file.text();
       const res = await importFullBackupJson(text);
       loadStats();
-      setBackupMsg(`Imported ${res.decks} decks and ${res.cards} cards.`);
+      setBackupMsg({
+        text: `Imported ${res.decks} decks and ${res.cards} cards.`,
+        tone: "ok",
+      });
     } catch (err) {
-      setBackupMsg(err instanceof Error ? err.message : "Import failed.");
+      setBackupMsg({
+        text: err instanceof Error ? err.message : "Import failed.",
+        tone: "err",
+      });
     } finally {
       e.target.value = "";
     }
@@ -211,10 +278,15 @@ export default function SettingsPage() {
                 Pending changes: {pendingCount} • Last synced:{" "}
                 {lastSyncedAt ? new Date(lastSyncedAt).toLocaleString() : "Never"}
               </div>
-              {lastError && <div className="text-rose-500 mt-1">{lastError}</div>}
+              {lastError && (
+                <div className="text-rose-600 dark:text-rose-300 mt-1">
+                  {lastError}
+                </div>
+              )}
             </div>
             <button
               type="button"
+              disabled={authBusy}
               onClick={handleSignOut}
               className="neu-btn rounded-xl px-3.5 py-2 font-semibold"
             >
@@ -222,10 +294,17 @@ export default function SettingsPage() {
             </button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAuth("signin");
+            }}
+            className="space-y-3"
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email"
@@ -233,6 +312,7 @@ export default function SettingsPage() {
               />
               <input
                 type="password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
@@ -241,12 +321,11 @@ export default function SettingsPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button
-                type="button"
+                type="submit"
                 disabled={authBusy}
-                onClick={() => handleAuth("signin")}
                 className="neu-btn-gradient rounded-xl px-4 py-2 text-xs font-bold"
               >
-                Sign In
+                {authBusy ? "Working..." : "Sign In"}
               </button>
               <button
                 type="button"
@@ -257,7 +336,18 @@ export default function SettingsPage() {
                 Create Account
               </button>
             </div>
-            {authMsg && <div className="text-xs text-indigo-500">{authMsg}</div>}
+          </form>
+        )}
+
+        {authMsg && (
+          <div
+            className={`neu-inset rounded-xl px-3.5 py-2 text-xs font-medium ${
+              authMsg.tone === "err"
+                ? "text-rose-600 dark:text-rose-300"
+                : "text-emerald-600 dark:text-emerald-300"
+            }`}
+          >
+            {authMsg.text}
           </div>
         )}
       </section>
@@ -270,7 +360,7 @@ export default function SettingsPage() {
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
           Leave blank on the web app. In the Android APK, enter your deployed Vercel URL (or local laptop LAN IP like{" "}
-          <code className="font-mono">http://192.168.1.10:3000</code>) for AI generation.
+          <code className="font-mono">http://192.168.1.10:3000</code> in debug builds) for AI generation.
         </p>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -290,8 +380,16 @@ export default function SettingsPage() {
           </button>
         </div>
         {connStatus && (
-          <div className="neu-inset rounded-xl px-3.5 py-2 text-xs font-medium">
-            {connStatus}
+          <div
+            className={`neu-inset rounded-xl px-3.5 py-2 text-xs font-medium ${
+              connStatus.tone === "err"
+                ? "text-rose-600 dark:text-rose-300"
+                : connStatus.tone === "ok"
+                ? "text-emerald-600 dark:text-emerald-300"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            {connStatus.text}
           </div>
         )}
       </section>
@@ -355,9 +453,15 @@ export default function SettingsPage() {
         </div>
 
         {backupMsg && (
-          <div className="neu-inset rounded-xl px-3.5 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+          <div
+            className={`neu-inset rounded-xl px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 ${
+              backupMsg.tone === "err"
+                ? "text-rose-600 dark:text-rose-300"
+                : "text-emerald-600 dark:text-emerald-300"
+            }`}
+          >
             <Check className="h-3.5 w-3.5" />
-            <span>{backupMsg}</span>
+            <span>{backupMsg.text}</span>
           </div>
         )}
       </section>

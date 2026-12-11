@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -20,20 +27,24 @@ const SyncContext = createContext<SyncContextValue | null>(null);
 export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
 
+  const syncingRef = useRef(false);
+  const initialSyncedRef = useRef(false);
   const configured = isSupabaseConfigured();
 
   const pendingCount =
     useLiveQuery(async () => {
-      const [d, c, l] = await Promise.all([
+      const [d, s, c, l] = await Promise.all([
         db.decks.filter((x) => Boolean(x.dirty)).count(),
+        db.sources.filter((x) => Boolean(x.dirty)).count(),
         db.cards.filter((x) => Boolean(x.dirty)).count(),
         db.reviewLogs.filter((x) => !x.synced).count(),
       ]);
-      return d + c + l;
+      return d + s + c + l;
     }, []) ?? 0;
 
   const outboxCount = useLiveQuery(() => db.outbox.count(), []) ?? 0;
@@ -41,17 +52,27 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const refreshAuth = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (!supabase) {
+      setUserId(null);
       setUserEmail(null);
       return;
     }
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    setUserEmail(user?.email ?? null);
+      data: { session },
+    } = await supabase.auth.getSession();
+    const uid = session?.user?.id ?? null;
+    setUserId(uid);
+    setUserEmail(session?.user?.email ?? null);
+    if (uid) {
+      const ts = await getMeta(`last_synced_at:${uid}`);
+      setLastSyncedAt(ts);
+    } else {
+      setLastSyncedAt(null);
+    }
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (syncing) return;
+    if (syncingRef.current) return;
+    syncingRef.current = true;
     setSyncing(true);
     setLastError(null);
     try {
@@ -62,16 +83,23 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       setLastError(err instanceof Error ? err.message : "Sync failed");
     } finally {
+      syncingRef.current = false;
       setSyncing(false);
     }
-  }, [syncing]);
+  }, []);
 
   useEffect(() => {
+    let disposed = false;
+
     ensureStarterDeck().catch(() => {});
-    getMeta("last_synced_at").then((val) => {
-      if (val) setLastSyncedAt(val);
-    });
-    refreshAuth().catch(() => {});
+    refreshAuth()
+      .then(() => {
+        if (!disposed && !initialSyncedRef.current) {
+          initialSyncedRef.current = true;
+          syncNow().catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     if (typeof navigator !== "undefined") {
       setOnline(navigator.onLine);
@@ -89,29 +117,43 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     let capCleanup: (() => void) | undefined;
     if (Capacitor.isNativePlatform()) {
       Network.getStatus()
-        .then((s) => setOnline(s.connected))
+        .then((s) => {
+          if (!disposed) setOnline(s.connected);
+        })
         .catch(() => {});
       Network.addListener("networkStatusChange", (s) => {
+        if (disposed) return;
         setOnline(s.connected);
         if (s.connected) {
           syncNow().catch(() => {});
         }
       })
         .then((handle) => {
-          capCleanup = () => handle.remove();
+          if (disposed) {
+            handle.remove();
+          } else {
+            capCleanup = () => handle.remove();
+          }
         })
         .catch(() => {});
     }
 
     const supabase = getSupabaseClient();
-    const authSub = supabase?.auth.onAuthStateChange((_event, session) => {
+    const authSub = supabase?.auth.onAuthStateChange((event, session) => {
+      const uid = session?.user?.id ?? null;
+      setUserId(uid);
       setUserEmail(session?.user?.email ?? null);
-      if (session?.user) {
+      if (event === "SIGNED_IN" && session?.user) {
         syncNow().catch(() => {});
+      }
+      if (event === "SIGNED_OUT") {
+        setLastSyncedAt(null);
+        setLastError(null);
       }
     });
 
     return () => {
+      disposed = true;
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       capCleanup?.();
@@ -124,7 +166,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       value={{
         online,
         configured,
-        signedIn: Boolean(userEmail),
+        signedIn: Boolean(userId),
         userEmail,
         syncing,
         lastSyncedAt,

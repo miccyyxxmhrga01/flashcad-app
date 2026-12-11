@@ -81,13 +81,15 @@ export function ExportModal({ deck, cards, onClose }: ExportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"
+      className="flippyy-sheet-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/45 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="neu-raised w-full max-w-lg rounded-[1.75rem] p-6 space-y-5"
+        className="flippyy-sheet-panel glass-neu w-full max-w-lg max-h-[85dvh] overflow-y-auto scroll-contain rounded-t-[2rem] sm:rounded-[1.75rem] p-6 space-y-5"
+        style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden mx-auto h-1.5 w-12 rounded-full bg-[var(--neu-border)] -mt-2 mb-1" />
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold">Export Deck</h2>

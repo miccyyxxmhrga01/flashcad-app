@@ -1,17 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="flippyy-primary" x1="24" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <linearGradient id="flippyy-warm" x1="16" y1="24" x2="88" y2="104" gradientUnits="userSpaceOnUse">
+    <linearGradient id="flippyy-warm" x1="18" y1="22" x2="86" y2="104" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="52%" stop-color="#FB923C"/>
       <stop offset="100%" stop-color="#FDBA74"/>
     </linearGradient>
+    <linearGradient id="flippyy-primary" x1="40" y1="20" x2="106" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="48%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="flippyy-sheen" x1="42" y1="22" x2="92" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="flippyy-rim" x1="40" y1="22" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <filter id="card-back-shadow" x="0%" y="0%" width="130%" height="130%">
+      <feDropShadow dx="2" dy="4" stdDeviation="4" flood-color="#4F46E5" flood-opacity="0.22"/>
+    </filter>
+    <filter id="card-front-shadow" x="-15%" y="-10%" width="140%" height="140%">
+      <feDropShadow dx="-4" dy="7" stdDeviation="5" flood-color="#1E1B4B" flood-opacity="0.32"/>
+    </filter>
   </defs>
-  <rect x="22" y="22" width="58" height="76" rx="14" transform="rotate(-10 51 60)" fill="url(#flippyy-warm)" opacity="0.95"/>
-  <rect x="44" y="24" width="60" height="78" rx="14" transform="rotate(6 74 63)" fill="url(#flippyy-primary)"/>
-  <rect x="54" y="42" width="32" height="6" rx="3" transform="rotate(6 74 63)" fill="#FFFFFF" opacity="0.94"/>
-  <rect x="54" y="54" width="38" height="5" rx="2.5" transform="rotate(6 74 63)" fill="#FFFFFF" opacity="0.65"/>
-  <rect x="54" y="65" width="28" height="5" rx="2.5" transform="rotate(6 74 63)" fill="#FFFFFF" opacity="0.55"/>
+
+  <g id="card-back" filter="url(#card-back-shadow)">
+    <rect x="20" y="22" width="58" height="78" rx="16" transform="rotate(-11 49 61)" fill="url(#flippyy-warm)"/>
+    <rect x="20" y="22" width="58" height="78" rx="16" transform="rotate(-11 49 61)" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="1.25"/>
+  </g>
+
+  <g id="card-front" filter="url(#card-front-shadow)">
+    <g transform="rotate(6 74 63)">
+      <rect x="44" y="22" width="60" height="82" rx="16" fill="url(#flippyy-primary)"/>
+      <rect x="44" y="22" width="60" height="82" rx="16" fill="url(#flippyy-sheen)"/>
+      <rect x="44" y="22" width="60" height="82" rx="16" stroke="url(#flippyy-rim)" stroke-width="1.25"/>
+
+      <!-- Two clean cue pills -->
+      <rect x="54" y="56" width="38" height="6.5" rx="3.25" fill="#FFFFFF" fill-opacity="0.92"/>
+      <rect x="54" y="69" width="28" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.68"/>
+
+      <!-- Glowing 4-point AI spark star (upper-right) -->
+      <circle cx="89" cy="39" r="9" fill="#BAE6FD" fill-opacity="0.24"/>
+      <path d="M89 31 L91.3 36.7 L97 39 L91.3 41.3 L89 47 L86.7 41.3 L81 39 L86.7 36.7 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
 </svg>

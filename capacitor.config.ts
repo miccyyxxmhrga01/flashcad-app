@@ -5,14 +5,14 @@ const config: CapacitorConfig = {
   appName: "Flippyy",
   webDir: "out",
   android: {
-    backgroundColor: "#E8EDF5",
-    allowMixedContent: true,
+    backgroundColor: "#E5ECF7",
+    allowMixedContent: false,
   },
   plugins: {
     StatusBar: {
       overlaysWebView: false,
       style: "LIGHT",
-      backgroundColor: "#E8EDF5",
+      backgroundColor: "#E5ECF7",
     },
   },
 };

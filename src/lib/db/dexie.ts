@@ -1,9 +1,11 @@
 import Dexie, { type Table } from "dexie";
+import { z } from "zod";
 import { createInitialFsrsState, applyRating, type StudyRating } from "@/lib/fsrs/scheduler";
 import type {
   Deck,
   DeckGradientPreset,
   Flashcard,
+  FsrsCardState,
   MediaBlob,
   OfflineOutboxItem,
   ReviewLog,
@@ -48,6 +50,10 @@ export async function getMeta(key: string): Promise<string | null> {
 
 export async function setMeta(key: string, value: string): Promise<void> {
   await db.meta.put({ key, value });
+}
+
+export async function deleteMeta(key: string): Promise<void> {
+  await db.meta.delete(key);
 }
 
 export async function createDeck(input: {
@@ -191,7 +197,7 @@ export async function softDeleteCard(cardId: string): Promise<void> {
 export async function recordReview(
   card: Flashcard,
   rating: StudyRating
-): Promise<ReviewLog> {
+): Promise<{ updatedFsrs: FsrsCardState; reviewLog: ReviewLog }> {
   const now = new Date();
   const { updatedFsrs, reviewLog } = applyRating(card, rating, now);
   await db.transaction("rw", db.cards, db.reviewLogs, async () => {
@@ -203,7 +209,7 @@ export async function recordReview(
     });
     await db.reviewLogs.put(reviewLog);
   });
-  return reviewLog;
+  return { updatedFsrs, reviewLog };
 }
 
 export async function saveMediaBlob(input: {
@@ -242,6 +248,21 @@ export async function queueOfflineCapture(
   return record;
 }
 
+export async function clearSyncedLocalData(): Promise<void> {
+  await db.transaction(
+    "rw",
+    [db.decks, db.sources, db.cards, db.reviewLogs, db.mediaBlobs, db.meta],
+    async () => {
+      await db.decks.clear();
+      await db.sources.clear();
+      await db.cards.clear();
+      await db.reviewLogs.clear();
+      await db.mediaBlobs.clear();
+      await db.meta.delete("active_user_id");
+    }
+  );
+}
+
 export async function getOfflineStorageStats(): Promise<{
   deckCount: number;
   cardCount: number;
@@ -250,16 +271,25 @@ export async function getOfflineStorageStats(): Promise<{
   outboxCount: number;
   pendingSyncCount: number;
 }> {
-  const [decks, cards, media, outbox, dirtyDecks, dirtyCards, unsyncedLogs] =
-    await Promise.all([
-      db.decks.filter((d) => !d.deletedAt).count(),
-      db.cards.filter((c) => !c.deletedAt).count(),
-      db.mediaBlobs.toArray(),
-      db.outbox.count(),
-      db.decks.filter((d) => Boolean(d.dirty)).count(),
-      db.cards.filter((c) => Boolean(c.dirty)).count(),
-      db.reviewLogs.filter((l) => !l.synced).count(),
-    ]);
+  const [
+    decks,
+    cards,
+    media,
+    outbox,
+    dirtyDecks,
+    dirtySources,
+    dirtyCards,
+    unsyncedLogs,
+  ] = await Promise.all([
+    db.decks.filter((d) => !d.deletedAt).count(),
+    db.cards.filter((c) => !c.deletedAt).count(),
+    db.mediaBlobs.toArray(),
+    db.outbox.count(),
+    db.decks.filter((d) => Boolean(d.dirty)).count(),
+    db.sources.filter((s) => Boolean(s.dirty)).count(),
+    db.cards.filter((c) => Boolean(c.dirty)).count(),
+    db.reviewLogs.filter((l) => !l.synced).count(),
+  ]);
 
   const mediaBytes = media.reduce((sum, item) => sum + item.size, 0);
   return {
@@ -268,7 +298,7 @@ export async function getOfflineStorageStats(): Promise<{
     mediaCount: media.length,
     mediaBytes,
     outboxCount: outbox,
-    pendingSyncCount: dirtyDecks + dirtyCards + unsyncedLogs,
+    pendingSyncCount: dirtyDecks + dirtySources + dirtyCards + unsyncedLogs,
   };
 }
 
@@ -294,20 +324,123 @@ export async function exportFullBackupJson(): Promise<string> {
   );
 }
 
+const SafeIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+
+const BackupFsrsSchema = z.object({
+  due: z.string().max(40),
+  stability: z.number(),
+  difficulty: z.number(),
+  elapsed_days: z.number(),
+  scheduled_days: z.number(),
+  reps: z.number().int().min(0),
+  lapses: z.number().int().min(0),
+  state: z.number().int().min(0).max(3),
+  last_review: z.string().max(40).optional(),
+});
+
+const BackupDeckSchema = z.object({
+  id: SafeIdSchema,
+  title: z.string().min(1).max(200),
+  description: z.string().max(1000).default(""),
+  lens: z.enum(["auto", "general", "stem", "visual", "language"]).default("auto"),
+  gradient: z
+    .enum(["indigo_sky", "coral_peach", "violet_cyan", "emerald_teal"])
+    .default("indigo_sky"),
+  createdAt: z.string().max(40),
+  updatedAt: z.string().max(40),
+  deletedAt: z.string().max(40).nullable().optional(),
+});
+
+const BackupSourceSchema = z.object({
+  id: SafeIdSchema,
+  deckId: SafeIdSchema,
+  fileName: z.string().min(1).max(200),
+  mimeType: z.string().max(150),
+  fileSize: z.number().nonnegative(),
+  kind: z.enum(["pdf", "pptx", "docx", "image", "other"]).default("other"),
+  keepOffline: z.boolean().default(false),
+  createdAt: z.string().max(40),
+  updatedAt: z.string().max(40),
+  deletedAt: z.string().max(40).nullable().optional(),
+});
+
+const BackupCardSchema = z.object({
+  id: SafeIdSchema,
+  deckId: SafeIdSchema,
+  sourceId: SafeIdSchema.nullable().optional(),
+  cardType: z.enum(["basic", "cloze", "image_occlusion"]),
+  status: z.enum(["draft", "approved"]),
+  front: z.string().max(8000),
+  back: z.string().max(8000),
+  clozeText: z.string().max(8000).nullable().optional(),
+  hint: z.string().max(1000).nullable().optional(),
+  sourceRef: z.string().max(240).nullable().optional(),
+  tags: z.array(z.string().max(60)).max(20).default([]),
+  occlusionImageId: SafeIdSchema.nullable().optional(),
+  occlusionBoxes: z
+    .array(
+      z.object({
+        id: SafeIdSchema,
+        label: z.string().max(160),
+        box2d: z.tuple([
+          z.number().min(0).max(1000),
+          z.number().min(0).max(1000),
+          z.number().min(0).max(1000),
+          z.number().min(0).max(1000),
+        ]),
+      })
+    )
+    .max(50)
+    .optional(),
+  activeOcclusionBoxId: SafeIdSchema.nullable().optional(),
+  fsrs: BackupFsrsSchema,
+  due: z.string().max(40),
+  createdAt: z.string().max(40),
+  updatedAt: z.string().max(40),
+  deletedAt: z.string().max(40).nullable().optional(),
+});
+
+const BackupReviewLogSchema = z.object({
+  id: SafeIdSchema,
+  cardId: SafeIdSchema,
+  deckId: SafeIdSchema,
+  rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  state: z.number().int().min(0).max(3),
+  due: z.string().max(40),
+  stability: z.number(),
+  difficulty: z.number(),
+  elapsed_days: z.number(),
+  last_elapsed_days: z.number(),
+  scheduled_days: z.number(),
+  reviewedAt: z.string().max(40),
+});
+
+const BackupPayloadSchema = z.object({
+  app: z.literal("flippyy"),
+  version: z.number().int().optional(),
+  decks: z.array(BackupDeckSchema).max(500),
+  sources: z.array(BackupSourceSchema).max(2000).optional(),
+  cards: z.array(BackupCardSchema).max(20000),
+  reviewLogs: z.array(BackupReviewLogSchema).max(100000).optional(),
+});
+
 export async function importFullBackupJson(rawJson: string): Promise<{
   decks: number;
   cards: number;
 }> {
-  const parsed = JSON.parse(rawJson) as {
-    app?: string;
-    decks?: Deck[];
-    sources?: SourceDocument[];
-    cards?: Flashcard[];
-    reviewLogs?: ReviewLog[];
-  };
-  if (parsed.app !== "flippyy" || !Array.isArray(parsed.decks) || !Array.isArray(parsed.cards)) {
-    throw new Error("Invalid Flippyy backup JSON file.");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rawJson);
+  } catch {
+    throw new Error("Invalid JSON file.");
   }
+
+  const parsed = BackupPayloadSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("Invalid Flippyy backup schema.");
+  }
+
+  const data = parsed.data;
   await db.transaction(
     "rw",
     db.decks,
@@ -315,22 +448,26 @@ export async function importFullBackupJson(rawJson: string): Promise<{
     db.cards,
     db.reviewLogs,
     async () => {
-      if (parsed.decks?.length) {
-        await db.decks.bulkPut(parsed.decks.map((d) => ({ ...d, dirty: true })));
+      if (data.decks.length) {
+        await db.decks.bulkPut(data.decks.map((d) => ({ ...d, dirty: true })));
       }
-      if (parsed.sources?.length) {
-        await db.sources.bulkPut(parsed.sources.map((s) => ({ ...s, dirty: true })));
+      if (data.sources?.length) {
+        await db.sources.bulkPut(
+          data.sources.map((s) => ({ ...s, storagePath: null, dirty: true }))
+        );
       }
-      if (parsed.cards?.length) {
-        await db.cards.bulkPut(parsed.cards.map((c) => ({ ...c, dirty: true })));
+      if (data.cards.length) {
+        await db.cards.bulkPut(data.cards.map((c) => ({ ...c, dirty: true })));
       }
-      if (parsed.reviewLogs?.length) {
-        await db.reviewLogs.bulkPut(parsed.reviewLogs);
+      if (data.reviewLogs?.length) {
+        await db.reviewLogs.bulkPut(
+          data.reviewLogs.map((l) => ({ ...l, synced: false }))
+        );
       }
     }
   );
   return {
-    decks: parsed.decks.length,
-    cards: parsed.cards.length,
+    decks: data.decks.length,
+    cards: data.cards.length,
   };
 }

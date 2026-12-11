@@ -15,12 +15,29 @@ function removeDirSafe(target) {
   }
 }
 
+let movedApi = false;
+function restoreApi() {
+  if (fs.existsSync(backupDir) && !fs.existsSync(apiDir)) {
+    fs.renameSync(backupDir, apiDir);
+    movedApi = false;
+    console.log("[build-capacitor] Restored src/app/api");
+  }
+}
+
+process.on("SIGINT", () => {
+  restoreApi();
+  process.exit(130);
+});
+process.on("SIGTERM", () => {
+  restoreApi();
+  process.exit(143);
+});
+
 // Recover if a prior interrupted build left backup around
 if (fs.existsSync(backupDir) && !fs.existsSync(apiDir)) {
   fs.renameSync(backupDir, apiDir);
 }
 
-let movedApi = false;
 try {
   if (fs.existsSync(apiDir)) {
     removeDirSafe(backupDir);
@@ -41,10 +58,8 @@ try {
     },
   });
 } finally {
-  if (movedApi && fs.existsSync(backupDir)) {
-    removeDirSafe(apiDir);
-    fs.renameSync(backupDir, apiDir);
-    console.log("[build-capacitor] Restored src/app/api");
+  if (movedApi) {
+    restoreApi();
   }
 }
 

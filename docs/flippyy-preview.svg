@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" fill="none">
+  <defs>
+    <linearGradient id="bg-canvas" x1="0" y1="0" x2="1200" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FA"/>
+      <stop offset="55%" stop-color="#E4EBF6"/>
+      <stop offset="100%" stop-color="#DCE6F5"/>
+    </linearGradient>
+    <linearGradient id="grad-primary" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="grad-warm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="100%" stop-color="#FDBA74"/>
+    </linearGradient>
+    <linearGradient id="grad-again" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F43F5E"/>
+      <stop offset="100%" stop-color="#FB7185"/>
+    </linearGradient>
+    <linearGradient id="grad-hard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+    <linearGradient id="grad-good" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="grad-easy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <filter id="neu-light" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="8" dy="8" stdDeviation="10" flood-color="#C0CCE0" flood-opacity="0.78"/>
+      <feDropShadow dx="-6" dy="-6" stdDeviation="8" flood-color="#FFFFFF" flood-opacity="0.92"/>
+    </filter>
+    <filter id="neu-sm" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="4" dy="4" stdDeviation="5" flood-color="#C0CCE0" flood-opacity="0.72"/>
+      <feDropShadow dx="-3" dy="-3" stdDeviation="4" flood-color="#FFFFFF" flood-opacity="0.9"/>
+    </filter>
+    <filter id="phone-shadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#1E293B" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1200" height="560" rx="28" fill="url(#bg-canvas)"/>
+
+  <!-- Subtle Ambient Blobs -->
+  <circle cx="140" cy="95" r="140" fill="#6366F1" opacity="0.06"/>
+  <circle cx="960" cy="480" r="170" fill="#38BDF8" opacity="0.08"/>
+
+  <!-- Desktop / Tablet Light Mode Window -->
+  <g filter="url(#neu-light)">
+    <rect x="48" y="44" width="800" height="472" rx="28" fill="#E8EDF5" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="1.5"/>
+  </g>
+
+  <!-- Left Rail Inside Desktop App -->
+  <rect x="70" y="68" width="166" height="424" rx="20" fill="#EDF2FA" stroke="#FFFFFF" stroke-opacity="0.7"/>
+  <!-- Brand Mark -->
+  <rect x="86" y="86" width="32" height="32" rx="9" fill="url(#grad-warm)" transform="rotate(-8 102 102)" opacity="0.92"/>
+  <rect x="94" y="88" width="32" height="32" rx="9" fill="url(#grad-primary)" transform="rotate(6 110 104)"/>
+  <text x="136" y="103" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#4F46E5">Flippyy</text>
+  <text x="136" y="118" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#7C88A0">AI Study Studio</text>
+
+  <!-- Nav Pills -->
+  <g filter="url(#neu-sm)">
+    <rect x="84" y="144" width="138" height="34" rx="12" fill="#EDF2FA" stroke="#FFFFFF" stroke-opacity="0.7"/>
+  </g>
+  <text x="104" y="165" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#56627A">Library</text>
+
+  <g filter="url(#neu-sm)">
+    <rect x="84" y="188" width="138" height="34" rx="12" fill="#EDF2FA" stroke="#FFFFFF" stroke-opacity="0.7"/>
+  </g>
+  <text x="104" y="209" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#56627A">Scan &amp; Add</text>
+
+  <rect x="84" y="232" width="138" height="36" rx="12" fill="url(#grad-primary)"/>
+  <text x="104" y="254" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="800" fill="#FFFFFF">Study Arena</text>
+
+  <g filter="url(#neu-sm)">
+    <rect x="84" y="278" width="138" height="34" rx="12" fill="#EDF2FA" stroke="#FFFFFF" stroke-opacity="0.7"/>
+  </g>
+  <text x="104" y="299" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#56627A">Settings</text>
+
+  <!-- Offline & Sync Status Chip -->
+  <rect x="86" y="440" width="134" height="30" rx="15" fill="#DFE6F1" stroke="#C5CFE0" stroke-width="1"/>
+  <circle cx="104" cy="455" r="4.5" fill="#10B981"/>
+  <text x="115" y="459" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" fill="#475569">Offline Ready</text>
+
+  <!-- Main Study Canvas Header -->
+  <text x="262" y="92" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="#1C2333">Algorithms &amp; Visual Notes</text>
+  <text x="262" y="110" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="#7C88A0">FSRS Mode • 12 due • Cached locally</text>
+
+  <rect x="708" y="76" width="52" height="26" rx="13" fill="url(#grad-primary)"/>
+  <text x="734" y="93" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="800" fill="#FFFFFF">FSRS</text>
+  <rect x="766" y="76" width="54" height="26" rx="13" fill="#EDF2FA" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="793" y="93" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" fill="#56627A">Cram</text>
+
+  <!-- Recessed Progress Bar -->
+  <rect x="262" y="124" width="558" height="10" rx="5" fill="#DFE6F1" stroke="#C5CFE0" stroke-width="0.8"/>
+  <rect x="264" y="126" width="320" height="6" rx="3" fill="url(#grad-primary)"/>
+
+  <!-- Raised 3D Flashcard -->
+  <g filter="url(#neu-light)">
+    <rect x="262" y="150" width="558" height="264" rx="26" fill="#EDF2FA" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="1.5"/>
+  </g>
+  <rect x="288" y="172" width="38" height="8" rx="4" fill="url(#grad-primary)"/>
+  <text x="336" y="180" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="700" fill="#7C88A0">QUESTION • STEM + CODE</text>
+  <rect x="698" y="166" width="96" height="22" rx="11" fill="#E8EDF5" stroke="#C5CFE0" stroke-width="0.8"/>
+  <text x="746" y="180" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10" font-weight="600" fill="#56627A">Lecture4.pptx • p.9</text>
+
+  <text x="541" y="228" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#1C2333">What is the closed-form time complexity of binary search?</text>
+  <text x="541" y="256" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="16" fill="#4F46E5">T(n) = T(n / 2) + O(1)   →   Θ(log n)</text>
+
+  <!-- Recessed Code Well -->
+  <rect x="314" y="276" width="454" height="72" rx="14" fill="#DFE6F1" stroke="#C5CFE0" stroke-width="1"/>
+  <text x="334" y="300" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#6366F1" font-weight="700">while</text>
+  <text x="376" y="300" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#1C2333">lo &lt;= hi:</text>
+  <text x="352" y="320" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#1C2333">mid = (lo + hi) //</text>
+  <text x="486" y="320" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#D97706" font-weight="700">2</text>
+  <text x="352" y="338" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#059669"># halves remaining search interval</text>
+
+  <!-- Cloze Badge Sample Inside Card -->
+  <rect x="410" y="366" width="262" height="28" rx="10" fill="url(#grad-primary)"/>
+  <text x="541" y="384" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Reveal: O(log n) • Tap or Space</text>
+
+  <!-- 4 FSRS Rating Buttons -->
+  <rect x="262" y="432" width="130" height="54" rx="16" fill="url(#grad-again)"/>
+  <text x="327" y="456" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Again</text>
+  <text x="327" y="473" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#FFF1F2">&lt;1m</text>
+
+  <rect x="405" y="432" width="130" height="54" rx="16" fill="url(#grad-hard)"/>
+  <text x="470" y="456" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Hard</text>
+  <text x="470" y="473" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#FFFBEB">6m</text>
+
+  <rect x="548" y="432" width="130" height="54" rx="16" fill="url(#grad-good)"/>
+  <text x="613" y="456" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Good</text>
+  <text x="613" y="473" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#ECFDF5">1d</text>
+
+  <rect x="690" y="432" width="130" height="54" rx="16" fill="url(#grad-easy)"/>
+  <text x="755" y="456" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Easy</text>
+  <text x="755" y="473" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#EFF6FF">4d</text>
+
+  <!-- Overlapping Dark-Mode Android Phone Frame -->
+  <g filter="url(#phone-shadow)">
+    <rect x="886" y="34" width="268" height="492" rx="34" fill="#1A1E2E" stroke="#334155" stroke-width="3"/>
+  </g>
+  <!-- Speaker / Notch Pill -->
+  <rect x="984" y="48" width="72" height="8" rx="4" fill="#262C42"/>
+
+  <!-- Mobile Header -->
+  <text x="910" y="84" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="#7DD3FC">Flippyy</text>
+  <rect x="1062" y="68" width="70" height="22" rx="11" fill="#202538" stroke="#334155" stroke-width="1"/>
+  <circle cx="1075" cy="79" r="3.5" fill="#10B981"/>
+  <text x="1084" y="83" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" fill="#CBD5E1">Android</text>
+
+  <!-- Dark Mode Neumorphic Card (Diagram Occlusion) -->
+  <rect x="906" y="106" width="228" height="332" rx="22" fill="#202538" stroke="#2E3652" stroke-width="1.2"/>
+  <rect x="924" y="122" width="32" height="6" rx="3" fill="url(#grad-warm)"/>
+  <text x="964" y="128" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="700" fill="#94A3B8">IMAGE OCCLUSION</text>
+
+  <!-- Mini Diagram Inside Card -->
+  <rect x="922" y="142" width="196" height="156" rx="14" fill="#141826" stroke="#262C42" stroke-width="1"/>
+  <path d="M 966 196 C 1002 168, 1038 168, 1074 196" stroke="#6366F1" stroke-width="3" stroke-dasharray="5 4"/>
+  <path d="M 1084 234 C 1070 268, 1044 278, 1020 278 C 996 278, 970 268, 956 234" stroke="#10B981" stroke-width="3" stroke-dasharray="5 4"/>
+
+  <!-- Unmasked Node 1 -->
+  <rect x="934" y="192" width="64" height="34" rx="9" fill="#262C42" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="966" y="213" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" fill="#E2E8F0">Encoding</text>
+
+  <!-- Occluded Target Node 2 (Gradient Mask) -->
+  <rect x="1042" y="192" width="64" height="34" rx="9" fill="url(#grad-primary)" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="1074" y="214" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">?</text>
+
+  <!-- Revealed Node 3 -->
+  <rect x="984" y="250" width="72" height="32" rx="9" fill="url(#grad-good)"/>
+  <text x="1020" y="270" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="800" fill="#FFFFFF">FSRS Sync</text>
+
+  <text x="1020" y="324" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#F1F5FD">Identify the occluded label</text>
+  <text x="1020" y="344" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" fill="#A6B1C9">Snapped photo • Cached offline</text>
+
+  <!-- Export / Anki Pill -->
+  <rect x="932" y="368" width="176" height="44" rx="14" fill="url(#grad-primary)"/>
+  <text x="1020" y="394" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="800" fill="#FFFFFF">Tap to Reveal &amp; Rate</text>
+
+  <!-- Bottom Mobile Dock -->
+  <rect x="902" y="454" width="236" height="52" rx="18" fill="#141826" stroke="#262C42" stroke-width="1"/>
+  <text x="932" y="484" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" fill="#94A3B8">Library</text>
+  <rect x="968" y="462" width="54" height="36" rx="12" fill="url(#grad-primary)"/>
+  <text x="995" y="484" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="800" fill="#FFFFFF">Scan</text>
+  <text x="1052" y="484" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" fill="#7DD3FC">Study</text>
+  <text x="1104" y="484" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" fill="#94A3B8">Prefs</text>
+</svg>

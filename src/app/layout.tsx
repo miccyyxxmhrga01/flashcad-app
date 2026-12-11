@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { SyncProvider } from "@/components/SyncProvider";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
+import { SplashOverlay } from "@/components/SplashOverlay";
 import { AppShell } from "@/components/AppShell";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -24,8 +25,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#E8EDF5" },
-    { media: "(prefers-color-scheme: dark)", color: "#1A1E2E" },
+    { media: "(prefers-color-scheme: light)", color: "#E5ECF7" },
+    { media: "(prefers-color-scheme: dark)", color: "#111526" },
   ],
 };
 
@@ -40,12 +41,13 @@ export const metadata: Metadata = {
     title: "Flippyy",
   },
   icons: {
-    icon: "/icons/icon-192.png",
+    icon: [
+      { url: "/icons/flippyy-logo.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
     apple: "/icons/apple-touch-icon.png",
   },
 };
-
-const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('flippyy-theme')||'light';var r=p==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;document.documentElement.dataset.theme=r;}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -59,10 +61,12 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" />
       </head>
       <body className="antialiased">
         <ThemeProvider>
+          <SplashOverlay />
           <SyncProvider>
             <PwaRegistrar />
             <AppShell>{children}</AppShell>

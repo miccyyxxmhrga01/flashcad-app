@@ -35,6 +35,7 @@ export function FlashcardView({
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            e.stopPropagation();
             onFlip();
           }
         }}
@@ -43,7 +44,12 @@ export function FlashcardView({
         className="neu-card-inner min-h-[300px] sm:min-h-[340px] cursor-pointer"
       >
         {/* Front Face */}
-        <div className="neu-card-face neu-raised rounded-[1.75rem] p-5 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[340px]">
+        <div
+          aria-hidden={flipped}
+          className={`neu-card-face glass-neu rounded-[2rem] p-5 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[340px] ${
+            flipped ? "pointer-events-none" : ""
+          }`}
+        >
           <div className="flex items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <span
@@ -107,7 +113,12 @@ export function FlashcardView({
         </div>
 
         {/* Back Face */}
-        <div className="neu-card-face neu-card-back neu-raised rounded-[1.75rem] p-5 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[340px] absolute inset-0">
+        <div
+          aria-hidden={!flipped}
+          className={`neu-card-face neu-card-back glass-neu rounded-[2rem] p-5 sm:p-7 flex flex-col justify-between min-h-[300px] sm:min-h-[340px] absolute inset-0 ${
+            !flipped ? "pointer-events-none" : ""
+          }`}
+        >
           <div className="flex items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <span
@@ -132,40 +143,42 @@ export function FlashcardView({
             )}
           </div>
 
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center py-2 overflow-y-auto scroll-contain">
-            {isOcclusion && (
-              <div
-                className="w-full max-w-md"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <OcclusionCanvas
-                  mediaId={card.occlusionImageId}
-                  boxes={card.occlusionBoxes || []}
-                  activeBoxId={card.activeOcclusionBoxId}
-                  revealed={true}
-                />
-              </div>
-            )}
+          <div className="flex-1 flex flex-col overflow-y-auto scroll-contain py-2">
+            <div className="my-auto flex flex-col items-center gap-4 text-center w-full">
+              {isOcclusion && (
+                <div
+                  className="w-full max-w-md"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <OcclusionCanvas
+                    mediaId={card.occlusionImageId}
+                    boxes={card.occlusionBoxes || []}
+                    activeBoxId={card.activeOcclusionBoxId}
+                    revealed={true}
+                  />
+                </div>
+              )}
 
-            {isCloze && (
-              <div className="w-full max-w-xl">
-                <RichCardContent
-                  content={card.clozeText || card.front}
-                  isCloze={true}
-                  clozeRevealed={true}
-                />
-              </div>
-            )}
+              {isCloze && (
+                <div className="w-full max-w-xl">
+                  <RichCardContent
+                    content={card.clozeText || card.front}
+                    isCloze={true}
+                    clozeRevealed={true}
+                  />
+                </div>
+              )}
 
-            <div className="w-full max-w-xl text-base sm:text-lg">
-              <RichCardContent content={card.back} />
+              <div className="w-full max-w-xl text-base sm:text-lg">
+                <RichCardContent content={card.back} />
+              </div>
+
+              {card.hint && (
+                <div className="neu-inset rounded-xl px-3.5 py-2 text-xs text-[var(--text-secondary)] max-w-lg">
+                  Hint: {card.hint}
+                </div>
+              )}
             </div>
-
-            {card.hint && (
-              <div className="neu-inset rounded-xl px-3.5 py-2 text-xs text-[var(--text-secondary)] max-w-lg">
-                Hint: {card.hint}
-              </div>
-            )}
           </div>
 
           <div className="flex items-center justify-between pt-4 text-xs text-[var(--text-muted)]">

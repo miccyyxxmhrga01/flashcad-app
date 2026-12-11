@@ -16,7 +16,12 @@ import {
   Upload,
 } from "lucide-react";
 import { db, queueOfflineCapture } from "@/lib/db/dexie";
-import { resolveMediaInfo, SUPPORTED_FILE_ACCEPT } from "@/lib/ai/mime";
+import {
+  MAX_UPLOAD_BYTES,
+  VERCEL_RECOMMENDED_BYTES,
+  resolveMediaInfo,
+  SUPPORTED_FILE_ACCEPT,
+} from "@/lib/ai/mime";
 import {
   generateAndSaveToDexie,
   requestOutlineFromServer,
@@ -61,6 +66,7 @@ function CreateInner() {
   const [generating, setGenerating] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [offerOutboxFallback, setOfferOutboxFallback] = useState(false);
 
   useEffect(() => {
     if (preselectedDeckId) setTargetDeckId(preselectedDeckId);
@@ -72,14 +78,40 @@ function CreateInner() {
     };
   }, [previewUrl]);
 
+  const clearSelectedMedia = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setFileName("");
+    setMimeType("");
+    setPreviewUrl(null);
+    setNewDeckTitle("");
+    setSections(null);
+    setSelectedSectionIds(new Set());
+    setOfferOutboxFallback(false);
+  };
+
   const acceptBlob = (blob: Blob, name: string, typeHint?: string) => {
     setErrorMsg(null);
     setStatusMsg(null);
     setSections(null);
+    setSelectedSectionIds(new Set());
+    setOfferOutboxFallback(false);
+
+    if (blob.size === 0) {
+      setErrorMsg(`"${name}" is empty.`);
+      return;
+    }
+    if (blob.size > MAX_UPLOAD_BYTES) {
+      setErrorMsg(
+        `"${name}" is ${(blob.size / (1024 * 1024)).toFixed(1)} MB (limit is 20 MB).`
+      );
+      return;
+    }
+
     const info = resolveMediaInfo(name, typeHint || blob.type);
     if (!info) {
       setErrorMsg(
-        `Unsupported file "${name}". Use PDF, PPTX, DOCX, or an image (PNG/JPG/WebP).`
+        `Unsupported file "${name}". Use PDF, PPTX, DOCX, or a raster image (PNG/JPG/WebP/HEIC).`
       );
       return;
     }
@@ -88,9 +120,7 @@ function CreateInner() {
     setSelectedFile(blob);
     setFileName(name);
     setMimeType(info.mimeType);
-    if (!newDeckTitle) {
-      setNewDeckTitle(name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
-    }
+    setNewDeckTitle(name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
     if (info.category === "image") {
       setPreviewUrl(URL.createObjectURL(blob));
       setLens((prev) => (prev === "auto" ? "visual" : prev));
@@ -154,29 +184,34 @@ function CreateInner() {
     }
   };
 
+  const saveCurrentToOutbox = async () => {
+    if (!selectedFile || !fileName) return;
+    await queueOfflineCapture({
+      fileName,
+      mimeType,
+      size: selectedFile.size,
+      blob: selectedFile,
+      deckId: targetDeckId || null,
+      newDeckTitle: newDeckTitle || fileName,
+      lens,
+      density,
+      maxCards,
+      keepOffline,
+    });
+    setStatusMsg(
+      `Saved "${fileName}" to your Offline Outbox! Process it from Library once back online.`
+    );
+    clearSelectedMedia();
+  };
+
   const handleGenerate = async () => {
     if (!selectedFile || !fileName) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    setOfferOutboxFallback(false);
 
     if (!online) {
-      await queueOfflineCapture({
-        fileName,
-        mimeType,
-        size: selectedFile.size,
-        blob: selectedFile,
-        deckId: targetDeckId || null,
-        newDeckTitle: newDeckTitle || fileName,
-        lens,
-        density,
-        maxCards,
-        keepOffline,
-      });
-      setStatusMsg(
-        `Saved "${fileName}" to your Offline Outbox! You can generate cards from Library once back online.`
-      );
-      setSelectedFile(null);
-      setPreviewUrl(null);
+      await saveCurrentToOutbox();
       return;
     }
 
@@ -211,14 +246,17 @@ function CreateInner() {
         `/studio?deckId=${encodeURIComponent(res.deckId)}&draft=1&sourceId=${encodeURIComponent(res.sourceId)}`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Generation failed.");
+      const msg = err instanceof Error ? err.message : "Generation failed.";
+      setErrorMsg(msg);
+      setOfferOutboxFallback(true);
     } finally {
       setGenerating(false);
     }
   };
 
-  const isDocument =
-    Boolean(selectedFile) && !mimeType.startsWith("image/");
+  const isDocument = Boolean(selectedFile) && !mimeType.startsWith("image/");
+  const isLargeForVercel =
+    Boolean(selectedFile) && selectedFile!.size > VERCEL_RECOMMENDED_BYTES;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -268,6 +306,12 @@ function CreateInner() {
             </div>
           )}
 
+          {isLargeForVercel && (
+            <div className="text-[11px] font-medium text-amber-600 dark:text-amber-300">
+              Heads up: files over 4 MB may hit Vercel serverless payload caps (works fine locally).
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
@@ -298,14 +342,14 @@ function CreateInner() {
           <input
             ref={cameraInputRef}
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
             capture="environment"
             onChange={handleFileChange}
             className="hidden"
           />
         </div>
 
-        {/* Optional Outline Scoping for PDFs/Slides/Docs */}
+        {/* Optional Outline Scoping */}
         {isDocument && online && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -493,8 +537,18 @@ function CreateInner() {
         </label>
 
         {errorMsg && (
-          <div className="neu-inset rounded-xl p-3.5 text-xs font-medium text-rose-600 dark:text-rose-300">
-            {errorMsg}
+          <div className="neu-inset rounded-xl p-3.5 space-y-2.5 text-xs font-medium text-rose-600 dark:text-rose-300">
+            <div>{errorMsg}</div>
+            {offerOutboxFallback && selectedFile && (
+              <button
+                type="button"
+                onClick={saveCurrentToOutbox}
+                className="neu-btn rounded-xl px-3.5 py-2 text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5"
+              >
+                <Inbox className="h-3.5 w-3.5 text-amber-500" />
+                <span>Save to Offline Outbox for Later</span>
+              </button>
+            )}
           </div>
         )}
 

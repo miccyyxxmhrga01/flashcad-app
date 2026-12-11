@@ -15,11 +15,33 @@ interface RichCardContentProps {
   className?: string;
 }
 
+function isSafeLinkHref(href?: string): boolean {
+  if (!href) return false;
+  try {
+    const parsed = new URL(href, "https://flippyy.local");
+    return (
+      parsed.protocol === "https:" ||
+      parsed.protocol === "http:" ||
+      parsed.protocol === "mailto:"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function MarkdownBlock({ text }: { text: string }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeKatex, rehypeHighlight]}
+      rehypePlugins={[
+        [
+          rehypeKatex,
+          { strict: "ignore", trust: false, maxExpand: 500, maxSize: 10 },
+        ],
+        rehypeHighlight,
+      ]}
+      disallowedElements={["img"]}
+      unwrapDisallowed={true}
       components={{
         p: ({ children }) => <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>,
         ul: ({ children }) => (
@@ -31,6 +53,22 @@ function MarkdownBlock({ text }: { text: string }) {
         strong: ({ children }) => (
           <strong className="font-bold text-[var(--text-primary)]">{children}</strong>
         ),
+        a: ({ href, children }) => {
+          if (!isSafeLinkHref(href)) {
+            return <span className="underline decoration-dotted">{children}</span>;
+          }
+          return (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="underline text-indigo-600 dark:text-sky-300"
+            >
+              {children}
+            </a>
+          );
+        },
         code: ({ className, children, ...props }) => {
           const isBlock = Boolean(className?.includes("language-"));
           if (isBlock) {

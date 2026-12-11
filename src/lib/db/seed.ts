@@ -60,8 +60,8 @@ export async function ensureStarterDeck(): Promise<void> {
 
     const now = new Date();
     const nowIso = now.toISOString();
-    const deckId = "starter-welcome-flippyy";
-    const diagramBlobId = "starter-diagram-memory-loop";
+    const deckId = crypto.randomUUID();
+    const diagramBlobId = crypto.randomUUID();
 
     const deck: Deck = {
       id: deckId,
@@ -88,29 +88,16 @@ export async function ensureStarterDeck(): Promise<void> {
     };
 
     const occlusionBoxes: OcclusionBox[] = [
-      {
-        id: "occ-1",
-        label: "Encoding",
-        // Normalized 0..1000 matching viewBox 1000x620
-        box2d: [306, 90, 532, 340],
-      },
-      {
-        id: "occ-2",
-        label: "Active Retrieval",
-        box2d: [306, 660, 532, 910],
-      },
-      {
-        id: "occ-3",
-        label: "Spaced FSRS",
-        box2d: [677, 365, 903, 635],
-      },
+      { id: "occ-1", label: "Encoding", box2d: [306, 90, 532, 340] },
+      { id: "occ-2", label: "Active Retrieval", box2d: [306, 660, 532, 910] },
+      { id: "occ-3", label: "Spaced FSRS", box2d: [677, 365, 903, 635] },
     ];
 
     const mkFsrs = () => createInitialFsrsState(now);
 
     const cards: Flashcard[] = [
       {
-        id: "starter-card-1",
+        id: crypto.randomUUID(),
         deckId,
         cardType: "basic",
         status: "approved",
@@ -127,7 +114,7 @@ export async function ensureStarterDeck(): Promise<void> {
         dirty: false,
       },
       {
-        id: "starter-card-2",
+        id: crypto.randomUUID(),
         deckId,
         cardType: "cloze",
         status: "approved",
@@ -147,7 +134,7 @@ export async function ensureStarterDeck(): Promise<void> {
         dirty: false,
       },
       {
-        id: "starter-card-3",
+        id: crypto.randomUUID(),
         deckId,
         cardType: "basic",
         status: "approved",
@@ -165,7 +152,7 @@ export async function ensureStarterDeck(): Promise<void> {
         dirty: false,
       },
       {
-        id: "starter-card-4",
+        id: crypto.randomUUID(),
         deckId,
         cardType: "basic",
         status: "approved",
@@ -183,7 +170,7 @@ export async function ensureStarterDeck(): Promise<void> {
         dirty: false,
       },
       {
-        id: "starter-card-5",
+        id: crypto.randomUUID(),
         deckId,
         cardType: "image_occlusion",
         status: "approved",
@@ -210,7 +197,10 @@ export async function ensureStarterDeck(): Promise<void> {
       await db.cards.bulkPut(cards);
     });
     await setMeta("seeded_v1", "1");
-  })();
+  })().catch((err) => {
+    seedPromise = null;
+    throw err;
+  });
 
   return seedPromise;
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -21,7 +28,7 @@ import {
   previewRatings,
   type StudyRating,
 } from "@/lib/fsrs/scheduler";
-import { buildApiUrl } from "@/lib/api/client";
+import { buildApiUrl, parseApiJson } from "@/lib/api/client";
 import { FlashcardView } from "@/components/FlashcardView";
 import { useSync } from "@/components/SyncProvider";
 import type { CoachResponse } from "@/lib/ai/schemas";
@@ -52,6 +59,13 @@ function StudyInner() {
   const [showSourcePeek, setShowSourcePeek] = useState(false);
   const [peekMediaUrl, setPeekMediaUrl] = useState<string | null>(null);
 
+  const ratingInFlightRef = useRef(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setInitializedKey("");
+  }, [initialMode, deckId]);
+
   const decksRaw = useLiveQuery(() => db.decks.toArray(), []);
   const decks = useMemo(() => decksRaw ?? [], [decksRaw]);
   const allApprovedRaw = useLiveQuery(async () => {
@@ -71,10 +85,7 @@ function StudyInner() {
   const sessionKey = `${deckId || "all"}:${mode}`;
 
   useEffect(() => {
-    if (allApproved.length === 0 && initializedKey !== sessionKey) {
-      setQueue([]);
-      return;
-    }
+    if (allApprovedRaw === undefined) return;
     if (initializedKey === sessionKey) return;
 
     const now = new Date();
@@ -88,7 +99,10 @@ function StudyInner() {
     setFlipped(false);
     setCoachResult(null);
     setInitializedKey(sessionKey);
-  }, [allApproved, mode, sessionKey, initializedKey]);
+  }, [allApprovedRaw, allApproved, mode, sessionKey, initializedKey]);
+
+  const isHydrating =
+    allApprovedRaw === undefined || initializedKey !== sessionKey;
 
   const currentCard = queue[0] ?? null;
 
@@ -103,14 +117,18 @@ function StudyInner() {
   );
 
   useEffect(() => {
-    if (!showSourcePeek || !currentCard?.sourceId) {
+    const mediaLookupId = currentCard?.sourceId || currentCard?.occlusionImageId;
+    if (!showSourcePeek || !mediaLookupId) {
       setPeekMediaUrl(null);
       return;
     }
     let url: string | null = null;
     let cancelled = false;
-    db.mediaBlobs.get(currentCard.sourceId).then((row) => {
-      if (cancelled || !row || !row.mimeType.startsWith("image/")) return;
+    db.mediaBlobs.get(mediaLookupId).then((row) => {
+      if (cancelled || !row || !row.mimeType.startsWith("image/")) {
+        if (!cancelled) setPeekMediaUrl(null);
+        return;
+      }
       url = URL.createObjectURL(row.blob);
       setPeekMediaUrl(url);
     });
@@ -118,31 +136,46 @@ function StudyInner() {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [showSourcePeek, currentCard?.sourceId]);
+  }, [showSourcePeek, currentCard?.sourceId, currentCard?.occlusionImageId]);
 
   const handleRate = useCallback(
     async (rating: StudyRating) => {
-      if (!currentCard) return;
-      await recordReview(currentCard, rating);
+      if (!currentCard || ratingInFlightRef.current) return;
+      ratingInFlightRef.current = true;
+      try {
+        let updatedCard = currentCard;
+        if (mode === "srs") {
+          const { updatedFsrs } = await recordReview(currentCard, rating);
+          updatedCard = {
+            ...currentCard,
+            fsrs: updatedFsrs,
+            due: updatedFsrs.due,
+          };
+        }
 
-      setFlipped(false);
-      setCoachResult(null);
-      setShowSourcePeek(false);
-      setCompletedCount((n) => n + 1);
-
-      setQueue((prev) => {
-        const [, ...rest] = prev;
+        setFlipped(false);
+        setCoachResult(null);
+        setShowSourcePeek(false);
+        setCompletedCount((n) => n + 1);
         if (rating === 1) {
           setAgainCount((a) => a + 1);
-          const reinsertAt = Math.min(3, rest.length);
-          const next = [...rest];
-          next.splice(reinsertAt, 0, currentCard);
-          return next;
         }
-        return rest;
-      });
+
+        setQueue((prev) => {
+          const [, ...rest] = prev;
+          if (rating === 1) {
+            const reinsertAt = Math.min(3, rest.length);
+            const next = [...rest];
+            next.splice(reinsertAt, 0, updatedCard);
+            return next;
+          }
+          return rest;
+        });
+      } finally {
+        ratingInFlightRef.current = false;
+      }
     },
-    [currentCard]
+    [currentCard, mode]
   );
 
   const askCoach = useCallback(
@@ -161,7 +194,7 @@ function StudyInner() {
             sourceRef: currentCard.sourceRef,
           }),
         });
-        const data = (await res.json()) as CoachResponse & { error?: string };
+        const data = await parseApiJson<CoachResponse & { error?: string }>(res);
         if (!res.ok) throw new Error(data.error || "Coach unavailable");
         setCoachResult(data.result);
       } catch (err) {
@@ -177,14 +210,26 @@ function StudyInner() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!currentCard) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (!currentCard || e.repeat || showSourcePeek) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "BUTTON" ||
+        tag === "A" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
 
       if (e.code === "Space") {
         e.preventDefault();
         setFlipped((v) => !v);
-      } else if (flipped && ["Digit1", "Digit2", "Digit3", "Digit4"].includes(e.code)) {
+      } else if (
+        flipped &&
+        ["Digit1", "Digit2", "Digit3", "Digit4"].includes(e.code)
+      ) {
         const rating = Number(e.code.replace("Digit", "")) as StudyRating;
         handleRate(rating);
       } else if (e.key.toLowerCase() === "h") {
@@ -193,7 +238,7 @@ function StudyInner() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentCard, flipped, handleRate, askCoach]);
+  }, [currentCard, flipped, showSourcePeek, handleRate, askCoach]);
 
   const totalInSession = completedCount + queue.length;
   const progressPct =
@@ -216,7 +261,9 @@ function StudyInner() {
               {currentDeck?.title || (deckId ? "Deck Study" : "All Due Cards")}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              {queue.length} remaining • {completedCount} reviewed
+              {isHydrating
+                ? "Loading deck..."
+                : `${queue.length} remaining • ${completedCount} reviewed`}
             </div>
           </div>
         </div>
@@ -249,18 +296,30 @@ function StudyInner() {
         </div>
       </div>
 
-      {/* Recessed Progress Track */}
+      {/* GPU-Composited Progress Track */}
       <div className="neu-inset h-3 rounded-full p-0.5 overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-300"
+          className="h-full w-full rounded-full origin-left transition-transform duration-300 ease-[var(--ease-out)]"
           style={{
-            width: `${progressPct}%`,
+            transform: `scaleX(${progressPct / 100})`,
             background: "var(--grad-primary)",
           }}
         />
       </div>
 
-      {!currentCard ? (
+      {isHydrating ? (
+        <div className="glass-neu rounded-3xl p-6 sm:p-8 space-y-5 min-h-[300px] flex flex-col justify-between">
+          <div className="flex justify-between items-center">
+            <div className="glass-skeleton h-3 w-24 rounded-full" />
+            <div className="glass-skeleton h-5 w-20 rounded-full" />
+          </div>
+          <div className="space-y-3 my-auto">
+            <div className="glass-skeleton h-5 w-3/4 mx-auto rounded-xl" />
+            <div className="glass-skeleton h-5 w-1/2 mx-auto rounded-xl" />
+          </div>
+          <div className="glass-skeleton h-11 w-full rounded-2xl" />
+        </div>
+      ) : !currentCard ? (
         <div className="neu-raised rounded-[1.75rem] p-8 sm:p-10 text-center space-y-4">
           <CheckCircle2 className="h-12 w-12 mx-auto text-emerald-500" />
           <h1 className="text-2xl font-extrabold">
@@ -268,7 +327,9 @@ function StudyInner() {
           </h1>
           <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
             {completedCount > 0
-              ? `You completed ${completedCount} review${completedCount === 1 ? "" : "s"} (${againCount} marked Again). Your FSRS intervals are saved offline.`
+              ? `You completed ${completedCount} review${completedCount === 1 ? "" : "s"} (${againCount} marked Again).${
+                  mode === "srs" ? " Your FSRS intervals are saved offline." : ""
+                }`
               : "No cards are due right now under FSRS. Switch to Cram mode to practice everything anytime."}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -295,13 +356,15 @@ function StudyInner() {
         </div>
       ) : (
         <>
-          <FlashcardView
-            card={currentCard}
-            flipped={flipped}
-            onFlip={() => setFlipped((v) => !v)}
-            gradient={currentDeck?.gradient}
-            onPeekSource={() => setShowSourcePeek(true)}
-          />
+          <div key={currentCard.id} className="flippyy-card-enter">
+            <FlashcardView
+              card={currentCard}
+              flipped={flipped}
+              onFlip={() => setFlipped((v) => !v)}
+              gradient={currentDeck?.gradient}
+              onPeekSource={() => setShowSourcePeek(true)}
+            />
+          </div>
 
           {/* AI Coach & Source Tools */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -356,7 +419,7 @@ function StudyInner() {
           </div>
 
           {(coachLoading || coachResult) && (
-            <div className="neu-inset rounded-2xl p-4 text-sm text-[var(--text-primary)]">
+            <div className="flippyy-reveal-up neu-inset rounded-2xl p-4 text-sm text-[var(--text-primary)]">
               <div className="text-[11px] font-bold uppercase text-indigo-500 mb-1">
                 Flippyy Coach
               </div>
@@ -374,16 +437,16 @@ function StudyInner() {
               Show Answer
             </button>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="flippyy-reveal-up grid grid-cols-2 sm:grid-cols-4 gap-2.5 pb-2">
               {previews.map((p) => (
                 <button
                   key={p.rating}
                   type="button"
                   onClick={() => handleRate(p.rating)}
                   style={{ background: RATING_STYLES[p.rating] }}
-                  className="rounded-2xl py-3 px-3 text-white font-bold shadow-md active:scale-95 transition-transform flex flex-col items-center justify-center"
+                  className="rounded-2xl py-2.5 px-3 text-white font-bold shadow-md active:scale-[0.96] transition-transform duration-[130ms] ease-[var(--ease-out)] flex flex-col items-center justify-center"
                 >
-                  <span className="text-sm">{p.label}</span>
+                  <span className="text-sm leading-tight">{p.label}</span>
                   <span className="text-[11px] opacity-90">
                     {mode === "cram" ? `Key ${p.rating}` : p.intervalText}
                   </span>
@@ -394,20 +457,23 @@ function StudyInner() {
         </>
       )}
 
-      {/* Source Peek Modal */}
+      {/* Source Peek Bottom Sheet */}
       {showSourcePeek && currentCard && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"
+          className="flippyy-sheet-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/45 backdrop-blur-md"
           onClick={() => setShowSourcePeek(false)}
         >
           <div
-            className="neu-raised w-full max-w-md rounded-3xl p-5 space-y-3"
+            className="flippyy-sheet-panel glass-neu w-full max-w-md max-h-[85dvh] overflow-y-auto scroll-contain rounded-t-[2rem] sm:rounded-3xl p-5 space-y-3"
+            style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="sm:hidden mx-auto h-1.5 w-12 rounded-full bg-[var(--neu-border)] -mt-1 mb-1" />
             <div className="flex items-center justify-between">
               <div className="text-sm font-bold">Source Citation</div>
               <button
                 type="button"
+                aria-label="Close source citation"
                 onClick={() => setShowSourcePeek(false)}
                 className="neu-btn rounded-full p-1.5"
               >

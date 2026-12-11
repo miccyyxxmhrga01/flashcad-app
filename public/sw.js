@@ -1,24 +1,36 @@
-const SHELL_CACHE = "flippyy-shell-v1";
-const RUNTIME_CACHE = "flippyy-runtime-v1";
+const SHELL_CACHE = "flippyy-shell-v2";
+const RUNTIME_CACHE = "flippyy-runtime-v2";
 
-const PRECACHE_URLS = [
+const PRECACHE_ROUTES = [
   "/",
   "/create",
   "/deck",
   "/studio",
   "/study",
   "/settings",
+];
+
+const PRECACHE_STATIC = [
   "/manifest.json",
+  "/theme-init.js",
   "/sql-wasm.js",
   "/sql-wasm.wasm",
+  "/icons/flippyy-logo.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
-  "/icons/flippyy-logo.svg",
+  "/icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(PRECACHE_URLS))
+    Promise.allSettled([
+      caches.open(SHELL_CACHE).then((cache) =>
+        Promise.allSettled(PRECACHE_ROUTES.map((url) => cache.add(url)))
+      ),
+      caches.open(RUNTIME_CACHE).then((cache) =>
+        Promise.allSettled(PRECACHE_STATIC.map((url) => cache.add(url)))
+      ),
+    ])
   );
   self.skipWaiting();
 });
@@ -51,11 +63,15 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.ok) {
+          if (response && response.ok && !response.redirected) {
             const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => {
-              cache.put(url.pathname, copy);
-            });
+            const cleanPath =
+              url.pathname.length > 1 && url.pathname.endsWith("/")
+                ? url.pathname.slice(0, -1)
+                : url.pathname;
+            event.waitUntil(
+              caches.open(SHELL_CACHE).then((cache) => cache.put(cleanPath, copy))
+            );
           }
           return response;
         })
@@ -76,27 +92,51 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache-first with background refresh
+  // Next.js App Router RSC payload requests: network-first with runtime cache fallback
+  if (request.headers.get("RSC") === "1") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && !response.redirected) {
+            const copy = response.clone();
+            event.waitUntil(
+              caches.open(RUNTIME_CACHE).then((c) => c.put(request, copy))
+            );
+          }
+          return response;
+        })
+        .catch(async () => (await caches.match(request)) || Response.error())
+    );
+    return;
+  }
+
+  // Static assets: cache-first from RUNTIME_CACHE with background refresh
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/sql-wasm.js" ||
     url.pathname === "/sql-wasm.wasm" ||
+    url.pathname === "/theme-init.js" ||
     url.pathname === "/manifest.json"
   ) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
+      caches.open(RUNTIME_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
           .then((response) => {
-            if (response && response.ok) {
+            if (response && response.ok && !response.redirected) {
               const copy = response.clone();
-              caches.open(RUNTIME_CACHE).then((c) => c.put(request, copy));
+              event.waitUntil(cache.put(request, copy));
             }
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
 
-        return cached || networkFetch;
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        return networkPromise;
       })
     );
   }

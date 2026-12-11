@@ -4,25 +4,48 @@ import { execSync } from "node:child_process";
 
 const rootDir = process.cwd();
 const androidDir = path.join(rootDir, "android");
+const assetsIndex = path.join(
+  androidDir,
+  "app",
+  "src",
+  "main",
+  "assets",
+  "public",
+  "index.html"
+);
 
 if (!fs.existsSync(androidDir)) {
   console.error("[apk-debug] android/ directory missing. Run `npx cap add android` first.");
   process.exit(1);
 }
 
-const sdkPath =
-  process.env.ANDROID_HOME ||
-  process.env.ANDROID_SDK_ROOT ||
-  (process.env.LOCALAPPDATA
-    ? path.join(process.env.LOCALAPPDATA, "Android", "Sdk")
-    : "");
-
-if (!sdkPath || !fs.existsSync(sdkPath)) {
-  console.error(`[apk-debug] Android SDK not found at "${sdkPath}". Set ANDROID_HOME.`);
+if (!fs.existsSync(assetsIndex)) {
+  console.error(
+    "[apk-debug] Android web assets missing. Run `npm run build:android` before building the APK."
+  );
   process.exit(1);
 }
 
-const escapedSdk = sdkPath.replace(/\\/g, "\\\\");
+function resolveSdkPath() {
+  const candidates = [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "Android", "Sdk")
+      : "",
+    process.env.HOME ? path.join(process.env.HOME, "Library", "Android", "sdk") : "",
+    process.env.HOME ? path.join(process.env.HOME, "Android", "Sdk") : "",
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || "";
+}
+
+const sdkPath = resolveSdkPath();
+if (!sdkPath) {
+  console.error("[apk-debug] Android SDK not found. Set ANDROID_HOME.");
+  process.exit(1);
+}
+
+const escapedSdk = sdkPath.replace(/\\/g, "\\\\").replace(/:/g, "\\:");
 fs.writeFileSync(
   path.join(androidDir, "local.properties"),
   `sdk.dir=${escapedSdk}\n`,
@@ -34,20 +57,25 @@ function resolveJavaHome() {
   if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
     return process.env.JAVA_HOME;
   }
+  const jbrPath = "C:\\Program Files\\Android\\Android Studio\\jbr";
+  if (fs.existsSync(path.join(jbrPath, "bin", "java.exe"))) {
+    return jbrPath;
+  }
   const adoptiumDir = "C:\\Program Files\\Eclipse Adoptium";
   if (fs.existsSync(adoptiumDir)) {
     const jdks = fs
       .readdirSync(adoptiumDir)
       .filter((d) => fs.existsSync(path.join(adoptiumDir, d, "bin", "java.exe")))
       .sort((a, b) => {
-        const score = (name) => (name.includes("jdk-21") ? 0 : name.includes("jdk-17") ? 1 : 2);
+        const score = (name) =>
+          name.includes("jdk-21") ? 0 : name.includes("jdk-17") ? 1 : 2;
         return score(a) - score(b);
       });
     if (jdks.length > 0) {
       return path.join(adoptiumDir, jdks[0]);
     }
   }
-  return process.env.JAVA_HOME || "";
+  return "";
 }
 
 const javaHome = resolveJavaHome();

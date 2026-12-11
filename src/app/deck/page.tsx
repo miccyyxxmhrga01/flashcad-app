@@ -37,10 +37,13 @@ function DeckInner() {
   const searchParams = useSearchParams();
   const deckId = searchParams.get("id") || "";
 
-  const deck = useLiveQuery(
-    () => (deckId ? db.decks.get(deckId) : undefined),
-    [deckId]
-  );
+  const deck = useLiveQuery(async () => {
+    if (!deckId) return null;
+    const found = await db.decks.get(deckId);
+    if (!found || found.deletedAt) return null;
+    return found;
+  }, [deckId]);
+
   const allCardsRaw = useLiveQuery(
     () =>
       deckId
@@ -77,13 +80,12 @@ function DeckInner() {
   const [editingCard, setEditingCard] = useState<Flashcard | null>(null);
   const [showExport, setShowExport] = useState(false);
 
-  const now = new Date();
   const approvedCards = useMemo(
     () => allCards.filter((c) => c.status === "approved"),
     [allCards]
   );
   const draftCount = allCards.length - approvedCards.length;
-  const dueCount = approvedCards.filter((c) => isCardDue(c, now)).length;
+  const dueCount = approvedCards.filter((c) => isCardDue(c, new Date())).length;
   const masteredCount = approvedCards.filter(
     (c) => c.fsrs.state === 2 && c.fsrs.scheduled_days >= 7
   ).length;
@@ -92,11 +94,7 @@ function DeckInner() {
     const q = search.trim().toLowerCase();
     return approvedCards.filter((c) => {
       if (filter === "due" && !isCardDue(c, new Date())) return false;
-      if (
-        filter !== "all" &&
-        filter !== "due" &&
-        c.cardType !== filter
-      ) {
+      if (filter !== "all" && filter !== "due" && c.cardType !== filter) {
         return false;
       }
       if (
@@ -132,11 +130,14 @@ function DeckInner() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCard) return;
+    const isCloze = editingCard.cardType === "cloze";
+    const frontVal = isCloze
+      ? editingCard.clozeText || editingCard.front
+      : editingCard.front;
     await updateCard(editingCard.id, {
-      front: editingCard.front,
+      front: frontVal,
       back: editingCard.back,
-      clozeText:
-        editingCard.cardType === "cloze" ? editingCard.front : editingCard.clozeText,
+      clozeText: isCloze ? frontVal : editingCard.clozeText,
       hint: editingCard.hint,
     });
     setEditingCard(null);
@@ -149,7 +150,6 @@ function DeckInner() {
       dirty: true,
     });
     if (!nextVal) {
-      // Remove raw document blob to free storage while keeping occlusion images
       await db.mediaBlobs
         .where("sourceId")
         .equals(sourceId)
@@ -158,7 +158,23 @@ function DeckInner() {
     }
   };
 
-  if (!deckId || !deck) {
+  if (deck === undefined) {
+    return (
+      <div className="space-y-4">
+        <div className="glass-neu rounded-3xl p-6 space-y-4">
+          <div className="glass-skeleton h-6 w-1/2 rounded-xl" />
+          <div className="glass-skeleton h-4 w-2/3 rounded-lg" />
+          <div className="grid grid-cols-3 gap-3">
+            <div className="glass-skeleton h-16 rounded-2xl" />
+            <div className="glass-skeleton h-16 rounded-2xl" />
+            <div className="glass-skeleton h-16 rounded-2xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!deckId || deck === null) {
     return (
       <div className="neu-raised rounded-3xl p-8 text-center space-y-3">
         <div className="text-base font-bold">Deck not found</div>
@@ -278,7 +294,10 @@ function DeckInner() {
 
       {/* Manual Card Form */}
       {showAdd && (
-        <form onSubmit={handleAddCard} className="neu-raised rounded-3xl p-5 space-y-3">
+        <form
+          onSubmit={handleAddCard}
+          className="flippyy-reveal-up neu-raised rounded-3xl p-5 space-y-3"
+        >
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold">New Flashcard</span>
             <div className="flex gap-2">
@@ -383,10 +402,22 @@ function DeckInner() {
               <form onSubmit={handleSaveEdit} className="space-y-2.5">
                 <textarea
                   rows={2}
-                  value={editingCard.front}
-                  onChange={(e) =>
-                    setEditingCard({ ...editingCard, front: e.target.value })
+                  value={
+                    editingCard.cardType === "cloze"
+                      ? editingCard.clozeText || editingCard.front
+                      : editingCard.front
                   }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditingCard({
+                      ...editingCard,
+                      front: val,
+                      clozeText:
+                        editingCard.cardType === "cloze"
+                          ? val
+                          : editingCard.clozeText,
+                    });
+                  }}
                   className="neu-input w-full rounded-xl p-2.5 text-sm"
                 />
                 <textarea
@@ -431,7 +462,15 @@ function DeckInner() {
                     <button
                       type="button"
                       aria-label="Edit card"
-                      onClick={() => setEditingCard(card)}
+                      onClick={() =>
+                        setEditingCard({
+                          ...card,
+                          front:
+                            card.cardType === "cloze"
+                              ? card.clozeText || card.front
+                              : card.front,
+                        })
+                      }
                       className="neu-btn rounded-lg p-1.5 text-[var(--text-secondary)]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />

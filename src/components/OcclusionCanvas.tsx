@@ -39,7 +39,11 @@ export function OcclusionCanvas({
     let cancelled = false;
 
     db.mediaBlobs.get(mediaId).then((row) => {
-      if (cancelled || !row) return;
+      if (cancelled) return;
+      if (!row) {
+        setImageUrl(null);
+        return;
+      }
       objectUrl = URL.createObjectURL(row.blob);
       setImageUrl(objectUrl);
     });

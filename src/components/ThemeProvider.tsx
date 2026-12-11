@@ -18,6 +18,11 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const STORAGE_KEY = "flippyy-theme";
 
+function sanitizePref(raw: string | null): ThemePreference {
+  if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  return "light";
+}
+
 function getSystemTheme(): ResolvedTheme {
   if (typeof window === "undefined") return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -26,11 +31,13 @@ function getSystemTheme(): ResolvedTheme {
 function applyDomTheme(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.theme = resolved;
-  const bg = resolved === "dark" ? "#1A1E2E" : "#E8EDF5";
+  const bg = resolved === "dark" ? "#111526" : "#E5ECF7";
 
-  const meta = document.querySelector('meta[name="theme-color"]:not([media])') as HTMLMetaElement | null;
-  if (meta) {
-    meta.content = bg;
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length > 0) {
+    metas.forEach((m) => {
+      (m as HTMLMetaElement).content = bg;
+    });
   } else {
     const el = document.createElement("meta");
     el.name = "theme-color";
@@ -51,7 +58,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [resolved, setResolved] = useState<ResolvedTheme>("light");
 
   useEffect(() => {
-    const saved = (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) || "light";
+    const saved = sanitizePref(localStorage.getItem(STORAGE_KEY));
     setPreferenceState(saved);
     const next = saved === "system" ? getSystemTheme() : saved;
     setResolved(next);
@@ -59,7 +66,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = () => {
-      const currentPref = (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) || "light";
+      const currentPref = sanitizePref(localStorage.getItem(STORAGE_KEY));
       if (currentPref === "system") {
         const sys = getSystemTheme();
         setResolved(sys);
@@ -71,9 +78,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setPreference = (pref: ThemePreference) => {
-    localStorage.setItem(STORAGE_KEY, pref);
-    setPreferenceState(pref);
-    const next = pref === "system" ? getSystemTheme() : pref;
+    const clean = sanitizePref(pref);
+    localStorage.setItem(STORAGE_KEY, clean);
+    setPreferenceState(clean);
+    const next = clean === "system" ? getSystemTheme() : clean;
     setResolved(next);
     applyDomTheme(next);
   };

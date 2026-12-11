@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { db } from "@/lib/db/dexie";
-import { convertLatexToAnkiMathJax } from "@/lib/export/exporters";
+import { convertLatexToAnkiMathJax, escapeHtml } from "@/lib/export/exporters";
 import type { Deck, Flashcard } from "@/types/flippyy";
 
 interface SqlJsDatabase {
@@ -19,37 +19,43 @@ declare global {
   }
 }
 
-async function loadSqlJs(): Promise<SqlJsModule> {
+let sqlJsPromise: Promise<SqlJsModule> | null = null;
+
+function loadSqlJs(): Promise<SqlJsModule> {
   if (typeof window === "undefined") {
-    throw new Error("Anki .apkg export runs in the browser.");
+    return Promise.reject(new Error("Anki .apkg export runs in the browser."));
   }
+  if (sqlJsPromise) return sqlJsPromise;
 
-  if (!window.initSqlJs) {
-    await new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "/sql-wasm.js";
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Failed to load /sql-wasm.js"));
-      document.head.appendChild(script);
+  sqlJsPromise = (async () => {
+    if (!window.initSqlJs) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/sql-wasm.js";
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Failed to load /sql-wasm.js"));
+        document.head.appendChild(script);
+      });
+    }
+
+    if (!window.initSqlJs) {
+      throw new Error("sql.js initializer unavailable.");
+    }
+
+    return window.initSqlJs({
+      locateFile: () => "/sql-wasm.wasm",
     });
-  }
-
-  if (!window.initSqlJs) {
-    throw new Error("sql.js initializer unavailable.");
-  }
-
-  return window.initSqlJs({
-    locateFile: () => "/sql-wasm.wasm",
+  })().catch((err) => {
+    sqlJsPromise = null;
+    throw err;
   });
+
+  return sqlJsPromise;
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\n/g, "<br>");
+function escapeAnkiHtml(text: string): string {
+  return escapeHtml(text).replace(/\r?\n/g, "<br>");
 }
 
 function simpleGuid(seed: string): string {
@@ -163,7 +169,7 @@ export async function exportAnkiApkgBlob(
       newToday: [0, 0],
       timeToday: [0, 0],
       collapsed: false,
-      desc: deck.description || "",
+      desc: escapeAnkiHtml(deck.description || ""),
       dyn: 0,
       conf: 1,
     },
@@ -240,10 +246,10 @@ export async function exportAnkiApkgBlob(
     }
 
     const rawFront = isCloze ? c.clozeText || c.front : c.front;
-    const frontHtml = escapeHtml(convertLatexToAnkiMathJax(rawFront)) + imageHtml;
+    const frontHtml = escapeAnkiHtml(convertLatexToAnkiMathJax(rawFront)) + imageHtml;
     const backHtml =
-      escapeHtml(convertLatexToAnkiMathJax(c.back)) +
-      (c.sourceRef ? `<br><small>Source: ${escapeHtml(c.sourceRef)}</small>` : "");
+      escapeAnkiHtml(convertLatexToAnkiMathJax(c.back)) +
+      (c.sourceRef ? `<br><small>Source: ${escapeAnkiHtml(c.sourceRef)}</small>` : "");
 
     const flds = `${frontHtml}\x1f${backHtml}`;
     const tagsStr = c.tags.length > 0 ? ` ${c.tags.join(" ")} ` : "";
